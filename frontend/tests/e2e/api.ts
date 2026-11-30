@@ -1,0 +1,152 @@
+import type { Page, Route } from "@playwright/test";
+
+import type { Transaction, TransactionInput } from "../../src/api/types";
+
+export const categories = {
+  expense: [
+    "Food",
+    "Transport",
+    "Housing",
+    "Utilities",
+    "Health",
+    "Entertainment",
+    "Shopping",
+    "Education",
+    "Other",
+  ],
+  income: ["Salary", "Other income"],
+};
+
+export function transaction(
+  index: number,
+  changes: Partial<Transaction> = {},
+): Transaction {
+  return {
+    id: `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`,
+    type: "expense",
+    amount: "5.00",
+    date: "2026-10-01",
+    description: `Coffee ${index}`,
+    category: "Food",
+    source: "manual",
+    created_at: "2026-10-01T12:00:00Z",
+    updated_at: "2026-10-01T12:00:00Z",
+    ...changes,
+  };
+}
+
+export async function mockApi(page: Page, rows: Transaction[] = []) {
+  const state = {
+    rows: [...rows],
+    requests: [] as {
+      method: string;
+      path: string;
+      params: Record<string, string>;
+      body?: TransactionInput;
+    }[],
+    saveStatus: 0,
+    deleteFails: false,
+    listFails: false,
+    moreFails: false,
+    categoriesFail: false,
+    holdList: null as Promise<void> | null,
+  };
+  const headers = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
+    "access-control-allow-headers": "Content-Type",
+  };
+  let nextId = 1000;
+  const reply = (route: Route, body: unknown, status = 200) =>
+    route.fulfill({
+      status,
+      contentType: "application/json",
+      headers,
+      body: JSON.stringify(body),
+    });
+
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const url = new URL(request.url());
+    if (method === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const body = ["POST", "PATCH"].includes(method)
+      ? (request.postDataJSON() as TransactionInput)
+      : undefined;
+    state.requests.push({
+      method,
+      path: url.pathname,
+      params: Object.fromEntries(url.searchParams),
+      body,
+    });
+    if (url.pathname.endsWith("/health"))
+      return reply(route, { status: "ok", database: "ok" });
+    if (url.pathname.endsWith("/categories")) {
+      return state.categoriesFail
+        ? reply(route, { message: "Categories unavailable." }, 503)
+        : reply(route, categories);
+    }
+    if (method === "GET" && url.pathname.endsWith("/transactions")) {
+      if (state.holdList) await state.holdList;
+      if (
+        state.listFails ||
+        (state.moreFails && url.searchParams.has("cursor"))
+      )
+        return reply(route, { message: "Please try again." }, 503);
+      const filters = url.searchParams;
+      const items = state.rows
+        .filter(
+          (item) =>
+            (!filters.get("type") || item.type === filters.get("type")) &&
+            (!filters.get("category") ||
+              item.category === filters.get("category")) &&
+            (!filters.get("date_from") ||
+              item.date >= filters.get("date_from")!) &&
+            (!filters.get("date_to") || item.date <= filters.get("date_to")!),
+        )
+        .sort(
+          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+        );
+      const start = Number(filters.get("cursor")?.replace("page-", "") || 0);
+      return reply(route, {
+        items: items.slice(start, start + 50),
+        next_cursor: items.length > start + 50 ? `page-${start + 50}` : null,
+      });
+    }
+    if (method === "POST" || method === "PATCH") {
+      if (state.saveStatus)
+        return reply(
+          route,
+          {
+            message: "Could not save transaction.",
+            fields:
+              state.saveStatus === 422
+                ? [{ field: "amount", message: "Amount rejected by server." }]
+                : [],
+          },
+          state.saveStatus,
+        );
+      if (method === "POST") {
+        const created = transaction(nextId++, body);
+        state.rows.push(created);
+        return reply(route, created, 201);
+      }
+      const id = url.pathname.split("/").pop();
+      const item = state.rows.find((row) => row.id === id);
+      if (!item)
+        return reply(route, { message: "Transaction not found." }, 404);
+      Object.assign(item, body);
+      return reply(route, item);
+    }
+    if (method === "DELETE") {
+      if (state.deleteFails)
+        return reply(route, { message: "Could not delete transaction." }, 503);
+      state.rows = state.rows.filter(
+        (row) => row.id !== url.pathname.split("/").pop(),
+      );
+      return route.fulfill({ status: 204, headers });
+    }
+    return reply(route, { message: "Not found." }, 404);
+  });
+  return state;
+}
