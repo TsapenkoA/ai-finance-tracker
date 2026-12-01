@@ -1,127 +1,256 @@
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   Categories,
   TransactionFilters as Filters,
   TransactionType,
 } from "../../../api/types";
+import { Select } from "../../../components/ui/Select";
+import { Icon } from "../../../components/ui/Icon";
+import { formatShortDate } from "../../../lib/dates";
 import { emptyFilters, filterSchema } from "../schemas";
 
 interface TransactionFiltersProps {
   categories?: Categories;
-  onApply: (filters: Filters) => void;
+  filters: Filters;
+  onChange: (filters: Filters) => void;
 }
 
 export function TransactionFilters({
   categories,
-  onApply,
+  filters,
+  onChange,
 }: TransactionFiltersProps) {
-  const {
-    register,
-    handleSubmit,
-    watch,
-    getValues,
-    setValue,
-    reset,
-    formState: { errors },
-  } = useForm<Filters>({
-    resolver: zodResolver(filterSchema),
-    defaultValues: emptyFilters,
+  const [search, setSearch] = useState(filters.q);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [range, setRange] = useState({
+    from: filters.date_from,
+    to: filters.date_to,
   });
-  const type = watch("type");
+  const [rangeError, setRangeError] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const rangeRef = useRef<HTMLDivElement>(null);
+  const rangeButton = useRef<HTMLButtonElement>(null);
+  const endDate = useRef<HTMLInputElement>(null);
   const options = categories
-    ? type
-      ? categories[type]
+    ? filters.type
+      ? categories[filters.type]
       : [...categories.expense, ...categories.income]
     : [];
+  const rangeLabel =
+    filters.date_from && filters.date_to
+      ? `${formatShortDate(filters.date_from, false)} — ${formatShortDate(filters.date_to, false)}`
+      : filters.date_from
+        ? `From ${formatShortDate(filters.date_from, false)}`
+        : filters.date_to
+          ? `Until ${formatShortDate(filters.date_to, false)}`
+          : "All dates";
+
+  useEffect(() => {
+    if (search.trim() === filters.q) return;
+    const timer = window.setTimeout(
+      () => onChange({ ...filters, q: search.trim() }),
+      300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [search, filters, onChange]);
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    const outside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !rangeRef.current?.contains(event.target)
+      )
+        setRangeOpen(false);
+    };
+    document.addEventListener("keydown", shortcut);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("keydown", shortcut);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, []);
+
+  function applyRange() {
+    const result = filterSchema.safeParse({
+      ...filters,
+      date_from: range.from,
+      date_to: range.to,
+    });
+    if (!result.success) {
+      setRangeError(result.error.issues[0].message);
+      endDate.current?.focus();
+      return;
+    }
+    onChange(result.data);
+    setRangeOpen(false);
+    rangeButton.current?.focus();
+  }
 
   return (
     <form
+      className="transaction-toolbar"
       aria-label="Filter transactions"
-      className="filter-panel"
-      noValidate
-      onSubmit={handleSubmit(onApply)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onChange({ ...filters, q: search.trim() });
+      }}
     >
-      <div className="field">
-        <label htmlFor="filter-type">Type</label>
-        <select
-          id="filter-type"
-          {...register("type", {
-            onChange: (event) => {
-              const nextType = event.target.value as TransactionType | "";
-              if (
-                nextType &&
-                categories &&
-                !categories[nextType].includes(getValues("category"))
-              )
-                setValue("category", "");
-            },
-          })}
-        >
-          <option value="">All types</option>
-          <option value="expense">Expense</option>
-          <option value="income">Income</option>
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="filter-category">Category</label>
-        <select
-          id="filter-category"
-          {...register("category")}
-          disabled={!categories}
-        >
-          <option value="">All categories</option>
-          {options.map((category) => (
-            <option key={category}>{category}</option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="filter-from">From</label>
+      <label className="transaction-search">
+        <Icon name="search" />
+        <span className="sr-only">Search transactions</span>
         <input
-          id="filter-from"
-          {...register("date_from")}
-          type="date"
-          aria-invalid={!!errors.date_from}
-          aria-describedby={errors.date_from ? "filter-from-error" : undefined}
+          ref={searchRef}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search transactions..."
+          maxLength={255}
+          aria-keyshortcuts="Control+k Meta+k"
         />
-        {errors.date_from && (
-          <p id="filter-from-error" className="field-error">
-            {errors.date_from.message}
-          </p>
-        )}
-      </div>
-      <div className="field">
-        <label htmlFor="filter-to">To</label>
-        <input
-          id="filter-to"
-          {...register("date_to")}
-          type="date"
-          aria-invalid={!!errors.date_to}
-          aria-describedby={errors.date_to ? "filter-to-error" : undefined}
-        />
-        {errors.date_to && (
-          <p id="filter-to-error" className="field-error">
-            {errors.date_to.message}
-          </p>
-        )}
-      </div>
-      <div className="filter-actions">
-        <button type="submit" className="button button-secondary">
-          Apply filters
-        </button>
+        <kbd>Ctrl + K</kbd>
+      </label>
+      <Select
+        label="Type"
+        icon="filter"
+        prefix="Type: "
+        value={filters.type}
+        options={[
+          { value: "", label: "All" },
+          { value: "expense", label: "Expense" },
+          { value: "income", label: "Income" },
+        ]}
+        onChange={(value) => {
+          const type = value as TransactionType | "";
+          onChange({
+            ...filters,
+            type,
+            category:
+              type && categories && !categories[type].includes(filters.category)
+                ? ""
+                : filters.category,
+          });
+        }}
+      />
+      <Select
+        label="Category"
+        icon="tag"
+        prefix="Category: "
+        value={filters.category}
+        disabled={!categories}
+        options={[
+          { value: "", label: "All" },
+          ...options.map((category) => ({ value: category, label: category })),
+        ]}
+        onChange={(category) => onChange({ ...filters, category })}
+      />
+      <div
+        className="date-range"
+        ref={rangeRef}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            setRangeOpen(false);
+            rangeButton.current?.focus();
+          }
+        }}
+      >
         <button
+          ref={rangeButton}
           type="button"
-          className="button button-quiet"
+          className="range-trigger"
+          aria-expanded={rangeOpen}
+          aria-controls="date-range-fields"
+          aria-label={`Date range: ${rangeLabel}`}
+          title={rangeLabel}
           onClick={() => {
-            reset(emptyFilters);
-            onApply({ ...emptyFilters });
+            setRange({ from: filters.date_from, to: filters.date_to });
+            setRangeError("");
+            setRangeOpen(!rangeOpen);
           }}
         >
-          Clear filters
+          <Icon name="calendar" />
+          <span className="range-label">
+            {rangeLabel === "All dates" ? "Date range" : rangeLabel}
+          </span>
+          <Icon name="down" />
         </button>
+        {rangeOpen && (
+          <div
+            id="date-range-fields"
+            className="range-popover"
+            role="group"
+            aria-label="Date range"
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
+                applyRange();
+              }
+            }}
+          >
+            <div className="field">
+              <label htmlFor="range-from">From</label>
+              <input
+                id="range-from"
+                type="date"
+                value={range.from}
+                onChange={(event) =>
+                  setRange({ ...range, from: event.target.value })
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="range-to">To</label>
+              <input
+                ref={endDate}
+                id="range-to"
+                type="date"
+                value={range.to}
+                aria-invalid={!!rangeError}
+                aria-describedby={rangeError ? "date-range-error" : undefined}
+                onChange={(event) =>
+                  setRange({ ...range, to: event.target.value })
+                }
+              />
+            </div>
+            {rangeError && (
+              <p id="date-range-error" className="field-error" role="alert">
+                {rangeError}
+              </p>
+            )}
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={applyRange}
+            >
+              Apply dates
+            </button>
+          </div>
+        )}
       </div>
+      <button
+        type="button"
+        className="clear-transactions"
+        onClick={() => {
+          setSearch("");
+          setRangeOpen(false);
+          setRange({ from: "", to: "" });
+          onChange({ ...emptyFilters });
+        }}
+      >
+        <Icon name="close" />
+        Clear filters
+      </button>
     </form>
   );
 }

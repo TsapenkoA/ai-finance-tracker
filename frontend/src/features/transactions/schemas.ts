@@ -8,6 +8,7 @@ import type {
 import { isCalendarDate } from "../../lib/dates";
 
 export const emptyFilters: TransactionFilters = {
+  q: "",
   type: "",
   category: "",
   date_from: "",
@@ -52,6 +53,7 @@ export function transactionSchema(categories: Categories) {
 
 export const filterSchema = z
   .object({
+    q: z.string().max(255),
     type: z.enum(["", "expense", "income"]),
     category: z.string(),
     date_from: z

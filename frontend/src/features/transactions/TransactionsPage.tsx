@@ -1,14 +1,23 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { errorMessage } from "../../api/client";
-import type { Transaction, TransactionInput } from "../../api/types";
+import type {
+  Transaction,
+  TransactionFilters as Filters,
+  TransactionInput,
+} from "../../api/types";
 import { ErrorState } from "../../components/feedback/ErrorState";
+import { EmptyState } from "../../components/feedback/EmptyState";
+import { LoadingState } from "../../components/feedback/LoadingState";
 import { Notice } from "../../components/feedback/Notice";
 import { Dialog } from "../../components/ui/Dialog";
+import { Icon } from "../../components/ui/Icon";
 import { DeleteDialog } from "./components/DeleteDialog";
 import { TransactionFilters } from "./components/TransactionFilters";
 import { TransactionForm } from "./components/TransactionForm";
 import { TransactionList } from "./components/TransactionList";
+import { TransactionSummary } from "./components/TransactionSummary";
+import { TransactionPagination } from "./components/TransactionPagination";
 import {
   useCategories,
   useTransactionMutations,
@@ -18,17 +27,32 @@ import { emptyFilters } from "./schemas";
 
 export function TransactionsPage() {
   const [filters, setFilters] = useState({ ...emptyFilters });
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(50);
+  const [sort, setSort] = useState<"asc" | "desc">("desc");
   const [editor, setEditor] = useState<{ transaction?: Transaction } | null>(
     null,
   );
   const [deleting, setDeleting] = useState<Transaction | null>(null);
+  const [aiText, setAiText] = useState("");
+  const [aiMessage, setAiMessage] = useState("");
+  const aiInput = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
   const categories = useCategories();
-  const transactions = useTransactions(filters);
+  const transactions = useTransactions(filters, page, limit, sort);
   const { save, remove } = useTransactionMutations();
-  const items = transactions.data?.pages.flatMap((page) => page.items) ?? [];
+  const data = transactions.data;
   const filtered = Object.values(filters).some(Boolean);
+  const changeFilters = useCallback((next: Filters) => {
+    setFilters(next);
+    setPage(1);
+  }, []);
+
+  useEffect(() => {
+    if (data && !transactions.isFetching && data.page !== page)
+      setPage(data.page);
+  }, [data, transactions.isFetching, page]);
 
   function openEditor(transaction?: Transaction) {
     setNotice("");
@@ -36,8 +60,8 @@ export function TransactionsPage() {
     setEditor({ transaction });
   }
 
-  async function saveTransaction(data: TransactionInput) {
-    await save.mutateAsync({ id: editor?.transaction?.id, data });
+  async function saveTransaction(input: TransactionInput) {
+    await save.mutateAsync({ id: editor?.transaction?.id, data: input });
     setEditor(null);
     setNotice(
       editor?.transaction ? "Transaction updated." : "Transaction added.",
@@ -55,30 +79,37 @@ export function TransactionsPage() {
   }
 
   return (
-    <section>
+    <section className="transactions-page">
       <div className="page-heading">
         <div>
           <h1>Transactions</h1>
           <p className="page-description">
-            Keep track of money coming in and going out.
+            View, add, edit and manage your income and expenses.
           </p>
         </div>
-        <button
-          ref={addButton}
-          type="button"
-          className="button button-primary"
-          disabled={!categories.data}
-          onClick={() => openEditor()}
-        >
-          Add transaction
-        </button>
+        <div className="page-actions">
+          <button
+            ref={addButton}
+            type="button"
+            className="button button-primary"
+            disabled={!categories.data}
+            onClick={() => openEditor()}
+          >
+            <Icon name="plus" />
+            Add transaction
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => aiInput.current?.focus()}
+          >
+            <Icon name="assistant" />
+            Add with AI
+          </button>
+        </div>
       </div>
       {notice && <Notice message={notice} onDismiss={() => setNotice("")} />}
-      {categories.isPending && (
-        <p role="status" className="loading-state">
-          Loading categories…
-        </p>
-      )}
+      <TransactionSummary data={data} />
       {categories.isError && (
         <ErrorState
           message={`Could not load categories. ${errorMessage(categories.error)}`}
@@ -86,71 +117,100 @@ export function TransactionsPage() {
           onRetry={() => void categories.refetch()}
         />
       )}
-      <TransactionFilters categories={categories.data} onApply={setFilters} />
+      <form
+        className="ai-entry"
+        aria-label="Add with AI"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setAiMessage(
+            "AI parsing is not available yet. Please add this transaction manually.",
+          );
+        }}
+      >
+        <label htmlFor="ai-transaction">
+          <Icon name="assistant" />
+          Add with AI
+        </label>
+        <div className="ai-entry-controls">
+          <input
+            ref={aiInput}
+            id="ai-transaction"
+            value={aiText}
+            onChange={(event) => {
+              setAiText(event.target.value);
+              setAiMessage("");
+            }}
+            placeholder="Bought coffee for $5"
+            maxLength={2000}
+            required
+            aria-describedby={aiMessage ? "ai-entry-message" : undefined}
+          />
+          <button
+            type="submit"
+            className="button button-primary"
+            disabled={!aiText.trim()}
+          >
+            Parse
+          </button>
+        </div>
+        {aiMessage && (
+          <p id="ai-entry-message" role="status">
+            {aiMessage}
+          </p>
+        )}
+      </form>
+      <TransactionFilters
+        categories={categories.data}
+        filters={filters}
+        onChange={changeFilters}
+      />
       {transactions.isPending && (
-        <p role="status" className="loading-state">
-          Loading transactions…
-        </p>
+        <LoadingState message="Loading transactions…" />
       )}
-      {transactions.isError && !transactions.isFetchNextPageError && (
+      {transactions.isError && (
         <ErrorState
           message={`Could not load transactions. ${errorMessage(transactions.error)}`}
           pending={transactions.isFetching}
           onRetry={() => void transactions.refetch()}
         />
       )}
-      {transactions.isSuccess && !items.length && (
-        <div className="empty-state">
-          <h2>
-            {filtered ? "No matching transactions" : "No transactions yet"}
-          </h2>
-          <p>
-            {filtered
-              ? "Try a different type, category, or date range, or clear your filters."
-              : "No transactions yet. Add your first one."}
-          </p>
-        </div>
+      {data && data.items.length > 0 && (
+        <TransactionList
+          transactions={data.items}
+          canEdit={!!categories.data}
+          sort={sort}
+          onSort={() => {
+            setSort(sort === "desc" ? "asc" : "desc");
+            setPage(1);
+          }}
+          onEdit={openEditor}
+          onDelete={(transaction) => {
+            setNotice("");
+            remove.reset();
+            setDeleting(transaction);
+          }}
+        />
       )}
-      {items.length > 0 && (
-        <>
-          <div className="list-status" role="status">
-            {items.length} loaded
-            {transactions.isFetching && !transactions.isFetchingNextPage
-              ? " · Updating…"
-              : ""}
-          </div>
-          <TransactionList
-            transactions={items}
-            canEdit={!!categories.data}
-            onEdit={openEditor}
-            onDelete={(transaction) => {
-              setNotice("");
-              remove.reset();
-              setDeleting(transaction);
-            }}
-          />
-        </>
+      {transactions.isSuccess && data && !data.items.length && (
+        <EmptyState
+          title={filtered ? "No matching transactions" : "No transactions yet"}
+          description={
+            filtered
+              ? "Try a different search, type, category, or date range, or clear your filters."
+              : "No transactions yet. Add your first one."
+          }
+        />
       )}
-      {transactions.isFetchNextPageError && (
-        <p role="alert" className="form-error">
-          Could not load more transactions. {errorMessage(transactions.error)}
-        </p>
-      )}
-      {transactions.hasNextPage && (
-        <div className="pagination">
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={transactions.isFetching}
-            onClick={() => void transactions.fetchNextPage()}
-          >
-            {transactions.isFetchingNextPage
-              ? "Loading…"
-              : transactions.isFetchNextPageError
-                ? "Retry loading more"
-                : "Load more"}
-          </button>
-        </div>
+      {data && (
+        <TransactionPagination
+          data={data}
+          pending={transactions.isFetching}
+          onPage={setPage}
+          onLimit={(value) => {
+            setLimit(value);
+            setPage(1);
+          }}
+        />
       )}
       {editor && categories.data && (
         <Dialog
@@ -172,7 +232,7 @@ export function TransactionsPage() {
           transaction={deleting}
           pending={remove.isPending}
           error={remove.error}
-          onConfirm={() => void confirmDelete()}
+          onConfirm={confirmDelete}
           onCancel={() => setDeleting(null)}
           fallbackFocus={addButton}
         />

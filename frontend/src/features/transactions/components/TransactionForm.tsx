@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useId, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 
 import { ApiError, errorMessage } from "../../../api/client";
 import type {
@@ -9,6 +9,7 @@ import type {
   TransactionInput,
   TransactionType,
 } from "../../../api/types";
+import { Select } from "../../../components/ui/Select";
 import { today } from "../../../lib/dates";
 import { defaultCategories, transactionSchema } from "../schemas";
 
@@ -39,6 +40,7 @@ export function TransactionForm({
   );
   const {
     register,
+    control,
     handleSubmit,
     watch,
     getValues,
@@ -65,7 +67,6 @@ export function TransactionForm({
         },
   });
   const type = watch("type");
-  const category = watch("category");
   useEffect(() => {
     if (focusField && !isSubmitting) {
       setFocus(focusField);
@@ -160,19 +161,26 @@ export function TransactionForm({
           </div>
           <div className="field">
             <label htmlFor={`${id}-category`}>Category</label>
-            <select
-              id={`${id}-category`}
-              {...register("category")}
-              value={category}
-              aria-invalid={!!errors.category}
-              aria-describedby={
-                errors.category ? `${id}-category-error` : undefined
-              }
-            >
-              {categories[type].map((category) => (
-                <option key={category}>{category}</option>
-              ))}
-            </select>
+            <Controller
+              name="category"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  id={`${id}-category`}
+                  label="Category"
+                  {...field}
+                  disabled={isSubmitting}
+                  options={categories[type].map((category) => ({
+                    value: category,
+                    label: category,
+                  }))}
+                  aria-invalid={!!errors.category}
+                  aria-describedby={
+                    errors.category ? `${id}-category-error` : undefined
+                  }
+                />
+              )}
+            />
             {errors.category && (
               <p id={`${id}-category-error`} className="field-error">
                 {errors.category.message}

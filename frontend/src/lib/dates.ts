@@ -28,3 +28,12 @@ const dateLabel = new Intl.DateTimeFormat("en-US", {
 export function formatDate(value: string): string {
   return dateLabel.format(new Date(`${value}T00:00:00Z`));
 }
+
+export function formatShortDate(value: string, padded = true): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: padded ? "2-digit" : "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value}T00:00:00Z`));
+}

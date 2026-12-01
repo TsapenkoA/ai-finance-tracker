@@ -13,14 +13,18 @@ export function getCategories(signal?: AbortSignal) {
 
 export function getTransactions(
   filters: TransactionFilters,
-  cursor: string | null,
+  page: number,
+  limit: number,
+  sort: "asc" | "desc",
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams();
   for (const [field, value] of Object.entries(filters)) {
     if (value) params.set(field, value);
   }
-  if (cursor) params.set("cursor", cursor);
+  params.set("page", String(page));
+  params.set("limit", String(limit));
+  params.set("sort", sort);
   return apiRequest<TransactionPage>(`/transactions?${params}`, { signal });
 }
 

@@ -1,9 +1,4 @@
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   createTransaction,
@@ -22,13 +17,16 @@ export function useCategories() {
   });
 }
 
-export function useTransactions(filters: TransactionFilters) {
-  return useInfiniteQuery({
-    queryKey: ["transactions", filters],
-    queryFn: ({ pageParam, signal }) =>
-      getTransactions(filters, pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.next_cursor ?? undefined,
+export function useTransactions(
+  filters: TransactionFilters,
+  page: number,
+  limit: number,
+  sort: "asc" | "desc",
+) {
+  return useQuery({
+    queryKey: ["transactions", filters, page, limit, sort],
+    queryFn: ({ signal }) =>
+      getTransactions(filters, page, limit, sort, signal),
   });
 }
 

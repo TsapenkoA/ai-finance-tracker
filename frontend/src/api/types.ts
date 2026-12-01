@@ -18,6 +18,7 @@ export interface Transaction extends TransactionInput {
 export type Categories = Record<TransactionType, string[]>;
 
 export interface TransactionFilters {
+  q: string;
   type: TransactionType | "";
   category: string;
   date_from: string;
@@ -26,5 +27,10 @@ export interface TransactionFilters {
 
 export interface TransactionPage {
   items: Transaction[];
-  next_cursor: string | null;
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+  total_income: string;
+  total_expenses: string;
 }
