@@ -9,6 +9,7 @@ from app.transactions.domain import CATEGORIES
 from app.transactions.schemas import (
     TransactionCreate,
     TransactionList,
+    TransactionPagedList,
     TransactionListQuery,
     TransactionResponse,
     TransactionUpdate,
@@ -32,7 +33,7 @@ def get_categories():
     return CATEGORIES
 
 
-@router.get("/transactions", response_model=TransactionList)
+@router.get("/transactions", response_model=TransactionPagedList | TransactionList)
 def list_transactions(
     query: Annotated[TransactionListQuery, Query()], service: Service
 ):

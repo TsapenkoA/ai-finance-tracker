@@ -2,9 +2,10 @@ import base64
 import binascii
 import json
 from datetime import date as Date
+from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import case, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
@@ -26,21 +27,8 @@ class TransactionRepository:
     def delete(self, transaction: Transaction) -> None:
         self.session.delete(transaction)
 
-    def list(
-        self,
-        type: TransactionType | None = None,
-        category: str | None = None,
-        date_from: Date | None = None,
-        date_to: Date | None = None,
-        cursor: str | None = None,
-        limit: int = 50,
-    ) -> tuple[list[Transaction], str | None]:
-        filters = {
-            "type": type,
-            "category": category,
-            "date_from": date_from.isoformat() if date_from else None,
-            "date_to": date_to.isoformat() if date_to else None,
-        }
+    @staticmethod
+    def _filtered_statement(type, category, date_from, date_to, q):
         statement = select(Transaction)
         if type is not None:
             statement = statement.where(Transaction.type == type)
@@ -50,15 +38,103 @@ class TransactionRepository:
             statement = statement.where(Transaction.date >= date_from)
         if date_to is not None:
             statement = statement.where(Transaction.date <= date_to)
+        if q:
+            escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            statement = statement.where(
+                Transaction.description.ilike(f"%{escaped}%", escape="\\")
+            )
+        return statement
+
+    @staticmethod
+    def _ordered(statement, sort):
+        columns = (Transaction.date, Transaction.id)
+        return statement.order_by(
+            *(column.asc() if sort == "asc" else column.desc() for column in columns)
+        )
+
+    def paged(
+        self,
+        page,
+        limit=50,
+        type=None,
+        category=None,
+        date_from=None,
+        date_to=None,
+        q="",
+        sort="desc",
+    ) -> dict:
+        statement = self._filtered_statement(type, category, date_from, date_to, q)
+        totals = self.session.execute(
+            statement.with_only_columns(
+                func.count().label("total"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (Transaction.type == "income", Transaction.amount),
+                            else_=Decimal("0.00"),
+                        )
+                    ),
+                    Decimal("0.00"),
+                ).label("total_income"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (Transaction.type == "expense", Transaction.amount),
+                            else_=Decimal("0.00"),
+                        )
+                    ),
+                    Decimal("0.00"),
+                ).label("total_expenses"),
+                maintain_column_froms=True,
+            )
+        ).one()
+        total_pages = max(1, (totals.total + limit - 1) // limit)
+        page = min(page, total_pages)
+        items = list(
+            self.session.scalars(
+                self._ordered(statement, sort).offset((page - 1) * limit).limit(limit)
+            )
+        )
+        return {
+            "items": items,
+            "page": page,
+            "limit": limit,
+            "total": totals.total,
+            "total_pages": total_pages,
+            "total_income": totals.total_income,
+            "total_expenses": totals.total_expenses,
+        }
+
+    def list(
+        self,
+        type: TransactionType | None = None,
+        category: str | None = None,
+        date_from: Date | None = None,
+        date_to: Date | None = None,
+        cursor: str | None = None,
+        limit: int = 50,
+        q: str = "",
+        sort: str = "desc",
+    ) -> tuple[list[Transaction], str | None]:
+        filters = {
+            "type": type,
+            "category": category,
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+        }
+        if q:
+            filters["q"] = q
+        if sort != "desc":
+            filters["sort"] = sort
+        statement = self._filtered_statement(type, category, date_from, date_to, q)
         if cursor is not None:
             cursor_date, cursor_id = self._decode_cursor(cursor, filters)
+            position = tuple_(Transaction.date, Transaction.id)
+            boundary = tuple_(cursor_date, cursor_id)
             statement = statement.where(
-                tuple_(Transaction.date, Transaction.id)
-                < tuple_(cursor_date, cursor_id)
+                position > boundary if sort == "asc" else position < boundary
             )
-        statement = statement.order_by(
-            Transaction.date.desc(), Transaction.id.desc()
-        ).limit(limit + 1)
+        statement = self._ordered(statement, sort).limit(limit + 1)
         rows = list(self.session.scalars(statement))
         items = rows[:limit]
         next_cursor = None

@@ -1,9 +1,17 @@
 from datetime import date as Date, datetime
 from decimal import Decimal
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from app.transactions.domain import (
     CATEGORIES,
@@ -74,6 +82,20 @@ class TransactionList(BaseModel):
     next_cursor: str | None
 
 
+class TransactionPagedList(BaseModel):
+    items: list[TransactionResponse]
+    page: int
+    limit: int
+    total: int
+    total_pages: int
+    total_income: Decimal
+    total_expenses: Decimal
+
+    @field_serializer("total_income", "total_expenses")
+    def serialize_money(self, value: Decimal) -> str:
+        return format(value, ".2f")
+
+
 class TransactionListQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -83,9 +105,19 @@ class TransactionListQuery(BaseModel):
     date_to: TransactionDate | None = None
     cursor: str | None = Field(default=None, max_length=1024)
     limit: int = Field(default=50, ge=1, le=100)
+    page: int | None = Field(default=None, ge=1, le=1_000_000)
+    q: str = Field(default="", max_length=255)
+    sort: Literal["asc", "desc"] = "desc"
+
+    @field_validator("q")
+    @classmethod
+    def trim_search(cls, value: str) -> str:
+        return value.strip()
 
     @model_validator(mode="after")
     def check_filters(self) -> Self:
+        if self.page is not None and self.cursor is not None:
+            raise DomainError("Use either page or cursor pagination.", "page")
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise DomainError(
                 "End date must not be earlier than start date.", "date_to"

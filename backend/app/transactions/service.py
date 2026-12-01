@@ -33,7 +33,12 @@ class TransactionService:
         return transaction
 
     def list(self, query: TransactionListQuery) -> dict:
-        items, next_cursor = self.repository.list(**query.model_dump())
+        options = query.model_dump()
+        page = options.pop("page")
+        if page is not None:
+            options.pop("cursor")
+            return self.repository.paged(page=page, **options)
+        items, next_cursor = self.repository.list(**options)
         return {"items": items, "next_cursor": next_cursor}
 
     def create(
