@@ -15,7 +15,8 @@ test("creates, edits and deletes transactions with refreshed results", async ({
     .click();
   let dialog = page.getByRole("dialog", { name: "Add transaction" });
   await dialog.getByLabel("Amount (USD)").fill("24.50");
-  await dialog.getByLabel("Category").selectOption("Transport");
+  await dialog.getByRole("combobox", { name: "Category", exact: true }).click();
+  await dialog.getByRole("option", { name: "Transport", exact: true }).click();
   await dialog.getByLabel("Date", { exact: true }).fill("2026-10-01");
   await dialog.getByLabel("Description").fill("Airport taxi");
   await dialog
@@ -25,16 +26,17 @@ test("creates, edits and deletes transactions with refreshed results", async ({
     page.getByText("Transaction added.", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("−$24.50", { exact: true })).toBeVisible();
-  await expect(page.locator("time")).toHaveText("Thursday, October 1, 2026");
+  await expect(page.locator("time")).toHaveText("Oct 01, 2026");
 
   await page
     .getByRole("button", { name: "Edit Airport taxi", exact: true })
     .click();
   dialog = page.getByRole("dialog", { name: "Edit transaction" });
   await dialog.getByRole("radio", { name: "Income", exact: true }).check();
-  await expect(dialog.getByLabel("Category")).toHaveValue("Other income");
+  await expect(dialog.getByLabel("Category")).toHaveText("Other income");
   await dialog.getByLabel("Amount (USD)").fill("3000.00");
-  await dialog.getByLabel("Category").selectOption("Salary");
+  await dialog.getByRole("combobox", { name: "Category", exact: true }).click();
+  await dialog.getByRole("option", { name: "Salary", exact: true }).click();
   await dialog.getByLabel("Description").fill("October salary");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(
@@ -123,7 +125,7 @@ test("rejects invalid form data and preserves values after server validation", a
 test("applies filters, rejects reversed dates and resets pagination", async ({
   page,
 }) => {
-  const rows = [
+  const api = await mockApi(page, [
     transaction(1),
     transaction(2, {
       type: "income",
@@ -132,37 +134,45 @@ test("applies filters, rejects reversed dates and resets pagination", async ({
       amount: "3000.00",
       date: "2026-10-02",
     }),
-  ];
-  const api = await mockApi(page, rows);
+  ]);
   await page.goto("/transactions");
   const filters = page.getByRole("form", { name: "Filter transactions" });
-  await filters.getByLabel("Type", { exact: true }).selectOption("income");
-  await filters.getByLabel("Category").selectOption("Salary");
+  await filters.getByRole("combobox", { name: "Type", exact: true }).click();
+  await filters.getByRole("option", { name: "Income", exact: true }).click();
+  await filters
+    .getByRole("combobox", { name: "Category", exact: true })
+    .click();
+  await filters.getByRole("option", { name: "Salary", exact: true }).click();
+  await filters.getByRole("button", { name: /^Date range/ }).click();
   await filters.getByLabel("From", { exact: true }).fill("2026-10-03");
   await filters.getByLabel("To", { exact: true }).fill("2026-10-02");
-  await filters.getByRole("button", { name: "Apply filters" }).click();
+  await filters.getByRole("button", { name: "Apply dates" }).click();
   await expect(
     filters.getByText("End date must not be earlier than start date."),
   ).toBeVisible();
   await filters.getByLabel("From", { exact: true }).fill("2026-10-02");
-  await filters.getByRole("button", { name: "Apply filters" }).click();
+  await filters.getByRole("button", { name: "Apply dates" }).click();
   await expect(page.locator(".transaction-row")).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "Edit Salary", exact: true }),
   ).toBeVisible();
-  expect(
-    api.requests
-      .filter((request) => request.path.endsWith("/transactions"))
-      .at(-1)?.params,
-  ).toEqual({
-    type: "income",
-    category: "Salary",
-    date_from: "2026-10-02",
-    date_to: "2026-10-02",
-  });
-  await filters.getByLabel("Type", { exact: true }).selectOption("expense");
-  await expect(filters.getByLabel("Category")).toHaveValue("");
-  await filters.getByRole("button", { name: "Apply filters" }).click();
+  await expect
+    .poll(
+      () =>
+        api.requests
+          .filter((request) => request.path.endsWith("/transactions"))
+          .at(-1)?.params,
+    )
+    .toMatchObject({
+      type: "income",
+      category: "Salary",
+      date_from: "2026-10-02",
+      date_to: "2026-10-02",
+      page: "1",
+    });
+  await filters.getByRole("combobox", { name: "Type", exact: true }).click();
+  await filters.getByRole("option", { name: "Expense", exact: true }).click();
+  await expect(filters.getByLabel("Category")).toHaveText("Category: All");
   await expect(
     page.getByRole("heading", { name: "No matching transactions" }),
   ).toBeVisible();
@@ -170,30 +180,37 @@ test("applies filters, rejects reversed dates and resets pagination", async ({
   await expect(page.locator(".transaction-row")).toHaveCount(2);
 });
 
-test("loads more within a date group and retains filters", async ({ page }) => {
+test("navigates numbered pages and retains filters", async ({ page }) => {
   const api = await mockApi(
     page,
     Array.from({ length: 70 }, (_, index) => transaction(index + 1)),
   );
   await page.goto("/transactions");
   const filters = page.getByRole("form", { name: "Filter transactions" });
-  await filters.getByLabel("Category").selectOption("Food");
-  await filters.getByRole("button", { name: "Apply filters" }).click();
+  await filters
+    .getByRole("combobox", { name: "Category", exact: true })
+    .click();
+  await filters.getByRole("option", { name: "Food", exact: true }).click();
   await expect(page.locator(".transaction-row")).toHaveCount(50);
-  await page.getByRole("button", { name: "Load more", exact: true }).click();
-  await expect(page.locator(".transaction-row")).toHaveCount(70);
-  await expect(page.locator('time[datetime="2026-10-01"]')).toHaveCount(1);
-  expect(
-    api.requests.filter((request) => request.params.cursor).at(-1)?.params,
-  ).toEqual({ category: "Food", cursor: "page-50" });
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.locator(".transaction-row")).toHaveCount(20);
   await expect(
-    page.getByRole("button", { name: "Load more", exact: true }),
-  ).toHaveCount(0);
+    page.getByText("Showing 51–70 of 70 transactions"),
+  ).toBeVisible();
+  expect(
+    api.requests.filter((request) => request.params.page === "2").at(-1)
+      ?.params,
+  ).toMatchObject({ category: "Food", page: "2", limit: "50" });
+  await page.getByRole("combobox", { name: "Rows per page" }).click();
+  await page.getByRole("option", { name: "25", exact: true }).click();
+  await expect(page.locator(".transaction-row")).toHaveCount(25);
+  await expect(page.getByText("Showing 1–25 of 70 transactions")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Previous page" }),
+  ).toBeDisabled();
 });
 
-test("shows loading, error and retry states without losing loaded rows", async ({
-  page,
-}) => {
+test("shows loading and allows retrying a failed page", async ({ page }) => {
   const api = await mockApi(
     page,
     Array.from({ length: 51 }, (_, index) => transaction(index + 1)),
@@ -209,14 +226,13 @@ test("shows loading, error and retry states without losing loaded rows", async (
   release();
   await expect(page.locator(".transaction-row")).toHaveCount(50);
   api.moreFails = true;
-  await page.getByRole("button", { name: "Load more", exact: true }).click();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
-    "Could not load more transactions.",
+    "Could not load transactions.",
   );
-  await expect(page.locator(".transaction-row")).toHaveCount(50);
   api.moreFails = false;
-  await page.getByRole("button", { name: "Retry loading more" }).click();
-  await expect(page.locator(".transaction-row")).toHaveCount(51);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.locator(".transaction-row")).toHaveCount(1);
 });
 
 test("recovers from initial list and category failures", async ({ page }) => {

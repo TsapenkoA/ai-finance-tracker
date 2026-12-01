@@ -1,6 +1,10 @@
 import type { Page, Route } from "@playwright/test";
 
-import type { Transaction, TransactionInput } from "../../src/api/types";
+import type {
+  Transaction,
+  TransactionInput,
+  TransactionPage,
+} from "../../src/api/types";
 
 export const categories = {
   expense: [
@@ -50,6 +54,14 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
     moreFails: false,
     categoriesFail: false,
     holdList: null as Promise<void> | null,
+    summary: undefined as
+      | Partial<
+          Pick<
+            TransactionPage,
+            "total" | "total_pages" | "total_income" | "total_expenses"
+          >
+        >
+      | undefined,
   };
   const headers = {
     "access-control-allow-origin": "*",
@@ -90,7 +102,7 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
       if (state.holdList) await state.holdList;
       if (
         state.listFails ||
-        (state.moreFails && url.searchParams.has("cursor"))
+        (state.moreFails && Number(url.searchParams.get("page")) > 1)
       )
         return reply(route, { message: "Please try again." }, 503);
       const filters = url.searchParams;
@@ -102,15 +114,44 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
               item.category === filters.get("category")) &&
             (!filters.get("date_from") ||
               item.date >= filters.get("date_from")!) &&
-            (!filters.get("date_to") || item.date <= filters.get("date_to")!),
+            (!filters.get("date_to") || item.date <= filters.get("date_to")!) &&
+            (!filters.get("q") ||
+              item.description
+                .toLowerCase()
+                .includes(filters.get("q")!.toLowerCase())),
         )
         .sort(
-          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+          (a, b) =>
+            (filters.get("sort") === "asc" ? -1 : 1) *
+            (b.date.localeCompare(a.date) || b.id.localeCompare(a.id)),
         );
-      const start = Number(filters.get("cursor")?.replace("page-", "") || 0);
+      const limit = Number(filters.get("limit") || 50);
+      const totalPages = Math.max(1, Math.ceil(items.length / limit));
+      const currentPage = Math.min(
+        Number(filters.get("page") || 1),
+        totalPages,
+      );
+      const start = (currentPage - 1) * limit;
+      const sum = (type: string) => {
+        const cents = items
+          .filter((item) => item.type === type)
+          .reduce((total, item) => {
+            const [whole, fraction = ""] = item.amount.split(".");
+            return (
+              total + BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"))
+            );
+          }, 0n);
+        return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+      };
       return reply(route, {
-        items: items.slice(start, start + 50),
-        next_cursor: items.length > start + 50 ? `page-${start + 50}` : null,
+        items: items.slice(start, start + limit),
+        page: currentPage,
+        limit,
+        total: items.length,
+        total_pages: totalPages,
+        total_income: sum("income"),
+        total_expenses: sum("expense"),
+        ...state.summary,
       });
     }
     if (method === "POST" || method === "PATCH") {
