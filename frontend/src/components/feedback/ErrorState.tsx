@@ -1,3 +1,5 @@
+import { Icon } from "../ui/Icon";
+
 interface ErrorStateProps {
   message: string;
   onRetry: () => void;
@@ -7,6 +9,7 @@ interface ErrorStateProps {
 export function ErrorState({ message, onRetry, pending }: ErrorStateProps) {
   return (
     <div className="error-state">
+      <Icon name="alert" />
       <p role="alert">{message}</p>
       <button
         type="button"
@@ -14,6 +17,7 @@ export function ErrorState({ message, onRetry, pending }: ErrorStateProps) {
         disabled={pending}
         onClick={onRetry}
       >
+        {pending && <Icon name="loader" className="spinner" />}
         {pending ? "Retrying…" : "Retry"}
       </button>
     </div>

@@ -1,11 +1,22 @@
 import { NavLink } from "react-router-dom";
 
+import { Icon } from "../ui/Icon";
+
 export function Navigation() {
   return (
     <nav className="navigation" aria-label="Main navigation">
-      <NavLink to="/" end>Dashboard</NavLink>
-      <NavLink to="/transactions">Transactions</NavLink>
-      <NavLink to="/assistant">Assistant</NavLink>
+      <NavLink to="/" end>
+        <Icon name="dashboard" />
+        <span>Dashboard</span>
+      </NavLink>
+      <NavLink to="/transactions">
+        <Icon name="transactions" />
+        <span>Transactions</span>
+      </NavLink>
+      <NavLink to="/assistant">
+        <Icon name="assistant" />
+        <span>Assistant</span>
+      </NavLink>
     </nav>
   );
 }

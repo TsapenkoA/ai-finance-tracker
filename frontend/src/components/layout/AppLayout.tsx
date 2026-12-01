@@ -1,10 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { Outlet } from "react-router-dom";
+import { useEffect } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 
 import { getHealth } from "../../api/health";
+import { Icon } from "../ui/Icon";
+import { Brand } from "./Brand";
 import { Navigation } from "./Navigation";
 
 export function AppLayout() {
+  const isTransactions = useLocation().pathname === "/transactions";
+  useEffect(() => {
+    document.title = isTransactions
+      ? "FinTrack — Transactions"
+      : "FinTrack — AI Finance Tracker";
+  }, [isTransactions]);
   const health = useQuery({
     queryKey: ["health"],
     queryFn: ({ signal }) => getHealth(signal),
@@ -13,29 +22,47 @@ export function AppLayout() {
   const connected = health.isSuccess && health.data.status === "ok";
 
   return (
-    <>
-      <a className="skip-link" href="#main">Skip to content</a>
+    <div className={isTransactions ? "transactions-shell" : undefined}>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <header className="app-header">
         <div className="header-content">
-          <span className="brand">AI Finance Tracker</span>
+          <Brand compact={isTransactions} />
           <Navigation />
-        </div>
-      </header>
-      <main id="main" className="main-content">
-        <div className="connection-status" role="status">
-          {health.isPending
-            ? "Connecting…"
-            : connected
-              ? "Connected"
-              : "Connection unavailable"}
-          {health.isError && (
-            <button type="button" onClick={() => void health.refetch()} disabled={health.isFetching}>
-              {health.isFetching ? "Retrying…" : "Retry"}
-            </button>
+          {!isTransactions && (
+            <div className="connection-status" role="status">
+              <span
+                className={`connection-indicator ${connected ? "is-connected" : ""}`}
+                aria-hidden="true"
+              >
+                <Icon
+                  name={health.isPending ? "loader" : "connection"}
+                  className={health.isPending ? "spinner" : undefined}
+                />
+              </span>
+              {health.isPending
+                ? "Connecting…"
+                : connected
+                  ? "Connected"
+                  : "Connection unavailable"}
+              {health.isError && (
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => void health.refetch()}
+                  disabled={health.isFetching}
+                >
+                  {health.isFetching ? "Retrying…" : "Retry"}
+                </button>
+              )}
+            </div>
           )}
         </div>
+      </header>
+      <main id="main" className="main-content" tabIndex={-1}>
         <Outlet />
       </main>
-    </>
+    </div>
   );
 }

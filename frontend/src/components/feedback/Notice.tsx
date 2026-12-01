@@ -1,3 +1,5 @@
+import { Icon } from "../ui/Icon";
+
 export function Notice({
   message,
   onDismiss,
@@ -7,14 +9,15 @@ export function Notice({
 }) {
   return (
     <div className="notice">
+      <Icon name="check" />
       <p role="status">{message}</p>
       <button
         type="button"
-        className="button button-quiet"
+        className="button button-quiet icon-button"
         aria-label="Dismiss notification"
         onClick={onDismiss}
       >
-        Dismiss
+        <Icon name="close" />
       </button>
     </div>
   );
