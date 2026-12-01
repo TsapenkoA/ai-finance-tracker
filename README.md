@@ -1,8 +1,8 @@
 # AI Finance Tracker
 
-A personal finance web app with **AI-powered transaction entry** and an assistant for exploring recorded income and expenses.
+FinTrack is a personal finance web app with **AI-powered transaction entry** and an assistant for exploring recorded income and expenses.
 
-> **Status:** Manual transaction management is available on desktop and mobile, with keyboard-accessible forms, filters, and pagination. Analytics and AI are planned.
+> **Status:** The shared FinTrack design and manual transaction management are available on desktop and mobile, with keyboard-accessible navigation, forms, filters, and pagination. Analytics and AI are planned.
 
 
 ## Tech Stack
@@ -39,7 +39,7 @@ Stop with `docker compose down`. Adding `-v` deletes local database data.
 
 ## Transactions API
 
-`/api/v1/transactions` supports POST, GET, PATCH, and DELETE (item routes use `/{id}`). List filters: `type`, `category`, `date_from`, `date_to`; cursor pagination defaults to 50 records, maximum 100. Keep filters unchanged when following `next_cursor`. Categories are available at `/api/v1/categories`.
+`/api/v1/transactions` supports POST, GET, PATCH, and DELETE (item routes use `/{id}`). Filters: `type`, `category`, `date_from`, `date_to`, and description search `q`; `sort` accepts `asc` or `desc`. Pass `page` for numbered pagination and filtered totals, or omit it for cursor pagination. Both default to 50 records, maximum 100. Keep filters and sorting unchanged when following `next_cursor`. Categories are available at `/api/v1/categories`.
 
 Send amounts as decimal strings, for example `"24.50"`. More than two decimal places are rejected by both API and database. `source` is server-controlled and cannot be changed through CRUD. Errors return `code`, `message`, and `fields`.
 
