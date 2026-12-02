@@ -2,7 +2,7 @@
 
 FinTrack is a personal finance web app with **AI-powered transaction entry** and an assistant for exploring recorded income and expenses.
 
-> **Status:** The shared FinTrack design and manual transaction management are available on desktop and mobile, with keyboard-accessible navigation, forms, filters, and pagination. Analytics and AI are planned.
+> **Status:** Manual transactions, the analytics API, and a responsive Dashboard are available. AI features are planned.
 
 
 ## Tech Stack
@@ -14,7 +14,6 @@ FinTrack is a personal finance web app with **AI-powered transaction entry** and
 
 # Planned Features
 
-- **Dashboard:** view totals, category breakdowns, and monthly comparisons.
 - **AI entry:** turn text into an editable draft; save only after confirmation.
 - **Assistant:** ask questions about your transactions and inspect the data used.
 
@@ -42,6 +41,16 @@ Stop with `docker compose down`. Adding `-v` deletes local database data.
 `/api/v1/transactions` supports POST, GET, PATCH, and DELETE (item routes use `/{id}`). Filters: `type`, `category`, `date_from`, `date_to`, and description search `q`; `sort` accepts `asc` or `desc`. Pass `page` for numbered pagination and filtered totals, or omit it for cursor pagination. Both default to 50 records, maximum 100. Keep filters and sorting unchanged when following `next_cursor`. Categories are available at `/api/v1/categories`.
 
 Send amounts as decimal strings, for example `"24.50"`. More than two decimal places are rejected by both API and database. `source` is server-controlled and cannot be changed through CRUD. Errors return `code`, `message`, and `fields`.
+
+## Analytics API
+
+GET endpoints under `/api/v1`:
+
+- `/dashboard?month=2026-10`: totals, separate transaction/expense counts, categories, cumulative balance on transaction dates, and previous-month comparison. Use `month=all` for all time with `comparison: null`.
+- `/analytics/monthly?month=2026-10`: spending by category and the top three categories.
+- `/analytics/comparison?month=2026-10&compare_to=2026-09`: expense changes overall and for every expense category, sorted by absolute difference.
+
+The month defaults to the current calendar month; `compare_to` defaults to the previous month. Money is returned as decimal strings with two places; percentages have one place (for example `"12.5"`) or `"new"` for a positive amount against a zero base. Empty periods return zeros and no spending categories. Monthly balance starts from zero; all-time balance spans all recorded dates.
 
 ## Checks
 
