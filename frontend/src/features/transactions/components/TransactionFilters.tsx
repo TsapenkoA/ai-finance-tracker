@@ -14,12 +14,16 @@ interface TransactionFiltersProps {
   categories?: Categories;
   filters: Filters;
   onChange: (filters: Filters) => void;
+  sort: "asc" | "desc";
+  onSort: () => void;
 }
 
 export function TransactionFilters({
   categories,
   filters,
   onChange,
+  sort,
+  onSort,
 }: TransactionFiltersProps) {
   const [search, setSearch] = useState(filters.q);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -121,7 +125,7 @@ export function TransactionFilters({
       </label>
       <Select
         label="Type"
-        icon="filter"
+        icon="transactions"
         prefix="Type: "
         value={filters.type}
         options={[
@@ -240,7 +244,20 @@ export function TransactionFilters({
       </div>
       <button
         type="button"
+        className="date-group-sort"
+        onClick={onSort}
+        aria-label={`Sort by date, ${sort === "desc" ? "newest" : "oldest"} first`}
+      >
+        {sort === "desc" ? "Newest first" : "Oldest first"}
+        <Icon
+          name="down"
+          className={sort === "asc" ? "sort-ascending" : undefined}
+        />
+      </button>
+      <button
+        type="button"
         className="clear-transactions"
+        data-active={Object.values(filters).some(Boolean) || !!search.trim()}
         onClick={() => {
           setSearch("");
           setRangeOpen(false);

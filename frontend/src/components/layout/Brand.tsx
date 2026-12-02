@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { Icon } from "../ui/Icon";
 
 export function Brand({
   name = "FinTrack",
@@ -10,11 +11,7 @@ export function Brand({
   return (
     <Link className="brand" to="/" aria-label={`${name} home`}>
       <span className="brand-mark" aria-hidden="true">
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="3" y="14" width="4" height="7" rx="1" />
-          <rect x="10" y="9" width="4" height="12" rx="1" />
-          <rect x="17" y="3" width="4" height="18" rx="1" />
-        </svg>
+        <Icon name="chart" size={27} />
       </span>
       <span className="brand-copy">
         <strong>{name}</strong>

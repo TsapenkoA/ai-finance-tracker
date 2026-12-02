@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { mockApi, transaction } from "./api";
 
-test("renders the compact grouped Transactions layout", async ({
+test("renders the five-column Transactions layout", async ({
   page,
 }, testInfo) => {
   if (testInfo.project.name === "desktop")
@@ -77,6 +77,11 @@ test("renders the compact grouped Transactions layout", async ({
   await filters.getByLabel("To", { exact: true }).fill("2026-10-31");
   await filters.getByRole("button", { name: "Apply dates" }).click();
   await expect(page.locator(".transaction-row")).toHaveCount(9);
+  await expect(page.locator(".cell-date time").first()).toHaveText(
+    "Oct 24, 2026",
+  );
+  await expect(page.locator(".cell-description svg")).toHaveCount(0);
+  await expect(page.locator(".category-pill svg")).toHaveCount(9);
   await expect(page.getByText("$5,400.00", { exact: true })).toBeVisible();
   await expect(page.getByText("$3,750.50", { exact: true })).toBeVisible();
   await expect(
@@ -100,10 +105,19 @@ test("renders the compact grouped Transactions layout", async ({
       includeHidden: true,
     }),
   ).toHaveCount(1);
-  await expect(page.locator(".date-group")).toHaveCount(7);
+  await expect(page.locator(".date-group")).toHaveCount(0);
+  await expect(page.getByRole("columnheader")).toHaveText([
+    "Description",
+    "Category",
+    "Amount",
+    "Date",
+    "Actions",
+  ]);
+  await expect(page.locator(".cell-date svg")).toHaveCount(9);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(
     page.locator("tbody").first().locator(".transaction-row"),
-  ).toHaveCount(2);
+  ).toHaveCount(9);
   await expect(page.locator("select")).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath("transactions-reference.png"),
@@ -133,9 +147,11 @@ test("search shortcut, sorting and AI availability message work", async ({
   expect(
     api.requests.filter((request) => request.params.q).at(-1)?.params,
   ).toMatchObject({ q: "Coffee 1", sort: "asc", page: "1" });
-  await page.getByRole("button", { name: "Add with AI", exact: true }).click();
   const aiInput = page.getByPlaceholder("Bought coffee for $5");
-  await expect(aiInput).toBeFocused();
+  await aiInput.focus();
+  await expect(
+    page.getByRole("button", { name: "Add with AI", exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Parse", exact: true }),
   ).toBeDisabled();

@@ -9,6 +9,8 @@ import type {
   TransactionInput,
   TransactionType,
 } from "../../../api/types";
+import { DatePicker } from "../../../components/ui/DatePicker";
+import { categoryIcons, Icon } from "../../../components/ui/Icon";
 import { Select } from "../../../components/ui/Select";
 import { today } from "../../../lib/dates";
 import { defaultCategories, transactionSchema } from "../schemas";
@@ -119,7 +121,7 @@ export function TransactionForm({
     <form onSubmit={submit} noValidate>
       <fieldset disabled={isSubmitting} className="form-fields">
         <fieldset className="type-options">
-          <legend>Type</legend>
+          <legend className="sr-only">Type</legend>
           <label>
             <input
               {...typeField}
@@ -127,7 +129,10 @@ export function TransactionForm({
               value="expense"
               data-dialog-focus={type === "expense" ? "" : undefined}
             />
-            Expense
+            <span className="segment-expense">
+              <Icon name="expense" />
+              Expense
+            </span>
           </label>
           <label>
             <input
@@ -136,22 +141,28 @@ export function TransactionForm({
               value="income"
               data-dialog-focus={type === "income" ? "" : undefined}
             />
-            Income
+            <span className="segment-income">
+              <Icon name="income" />
+              Income
+            </span>
           </label>
         </fieldset>
         <div className="form-grid">
-          <div className="field">
+          <div className="field field-wide">
             <label htmlFor={`${id}-amount`}>Amount (USD)</label>
-            <input
-              id={`${id}-amount`}
-              {...register("amount")}
-              type="text"
-              inputMode="decimal"
-              placeholder="0.00"
-              autoComplete="off"
-              aria-invalid={!!errors.amount}
-              aria-describedby={`${id}-amount-message`}
-            />
+            <div className="input-with-icon amount-input">
+              <span aria-hidden="true">$</span>
+              <input
+                id={`${id}-amount`}
+                {...register("amount")}
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                autoComplete="off"
+                aria-invalid={!!errors.amount}
+                aria-describedby={`${id}-amount-message`}
+              />
+            </div>
             <p
               id={`${id}-amount-message`}
               className={errors.amount ? "field-error" : "field-hint"}
@@ -173,6 +184,7 @@ export function TransactionForm({
                   options={categories[type].map((category) => ({
                     value: category,
                     label: category,
+                    icon: categoryIcons[category] ?? "more",
                   }))}
                   aria-invalid={!!errors.category}
                   aria-describedby={
@@ -187,14 +199,22 @@ export function TransactionForm({
               </p>
             )}
           </div>
-          <div className="field field-wide">
+          <div className="field">
             <label htmlFor={`${id}-date`}>Date</label>
-            <input
-              id={`${id}-date`}
-              {...register("date")}
-              type="date"
-              aria-invalid={!!errors.date}
-              aria-describedby={errors.date ? `${id}-date-error` : undefined}
+            <Controller
+              name="date"
+              control={control}
+              render={({ field }) => (
+                <DatePicker
+                  id={`${id}-date`}
+                  {...field}
+                  disabled={isSubmitting}
+                  aria-invalid={!!errors.date}
+                  aria-describedby={
+                    errors.date ? `${id}-date-error` : undefined
+                  }
+                />
+              )}
             />
             {errors.date && (
               <p id={`${id}-date-error`} className="field-error">
@@ -204,16 +224,20 @@ export function TransactionForm({
           </div>
           <div className="field field-wide">
             <label htmlFor={`${id}-description`}>Description</label>
-            <input
-              id={`${id}-description`}
-              {...register("description")}
-              maxLength={255}
-              autoComplete="off"
-              aria-invalid={!!errors.description}
-              aria-describedby={
-                errors.description ? `${id}-description-error` : undefined
-              }
-            />
+            <div className="input-with-icon">
+              <Icon name="description" />
+              <input
+                id={`${id}-description`}
+                {...register("description")}
+                placeholder="What was this transaction for?"
+                maxLength={255}
+                autoComplete="off"
+                aria-invalid={!!errors.description}
+                aria-describedby={
+                  errors.description ? `${id}-description-error` : undefined
+                }
+              />
+            </div>
             {errors.description && (
               <p id={`${id}-description-error`} className="field-error">
                 {errors.description.message}
@@ -235,6 +259,10 @@ export function TransactionForm({
             Cancel
           </button>
           <button type="submit" className="button button-primary">
+            <Icon
+              name={isSubmitting ? "loader" : transaction ? "check" : "plus"}
+              className={isSubmitting ? "spinner" : undefined}
+            />
             {isSubmitting
               ? "Saving…"
               : transaction

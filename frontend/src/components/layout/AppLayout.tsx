@@ -8,7 +8,9 @@ import { Brand } from "./Brand";
 import { Navigation } from "./Navigation";
 
 export function AppLayout() {
-  const isTransactions = useLocation().pathname === "/transactions";
+  const path = useLocation().pathname;
+  const isTransactions = path === "/transactions";
+  const isDashboard = path === "/";
   useEffect(() => {
     document.title = isTransactions
       ? "FinTrack — Transactions"
@@ -22,15 +24,23 @@ export function AppLayout() {
   const connected = health.isSuccess && health.data.status === "ok";
 
   return (
-    <div className={isTransactions ? "transactions-shell" : undefined}>
+    <div
+      className={
+        isTransactions
+          ? "transactions-shell"
+          : isDashboard
+            ? "dashboard-shell"
+            : undefined
+      }
+    >
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <header className="app-header">
         <div className="header-content">
-          <Brand compact={isTransactions} />
+          <Brand compact={isTransactions || isDashboard} />
           <Navigation />
-          {!isTransactions && (
+          {!isTransactions && !isDashboard && (
             <div className="connection-status" role="status">
               <span
                 className={`connection-indicator ${connected ? "is-connected" : ""}`}

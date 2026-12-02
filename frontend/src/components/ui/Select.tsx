@@ -8,7 +8,7 @@ interface SelectProps extends AriaAttributes {
   id?: string;
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; icon?: IconName }[];
   onChange: (value: string) => void;
   onBlur?: () => void;
   disabled?: boolean;
@@ -142,7 +142,9 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
             }
           }}
         >
-          {icon && <Icon name={icon} />}
+          {(options[selected]?.icon || icon) && (
+            <Icon name={options[selected]?.icon ?? icon!} />
+          )}
           <span>
             {prefix}
             {options[selected]?.label ?? value}
@@ -167,7 +169,10 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(index)}
               >
-                <span>{option.label}</span>
+                <span className="select-option-label">
+                  {option.icon && <Icon name={option.icon} />}
+                  {option.label}
+                </span>
                 {value === option.value && <Icon name="check" />}
               </div>
             ))}

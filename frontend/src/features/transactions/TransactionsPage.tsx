@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { errorMessage } from "../../api/client";
 import type {
@@ -26,6 +27,7 @@ import {
 import { emptyFilters } from "./schemas";
 
 export function TransactionsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useState({ ...emptyFilters });
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(50);
@@ -36,10 +38,21 @@ export function TransactionsPage() {
   const [deleting, setDeleting] = useState<Transaction | null>(null);
   const [aiText, setAiText] = useState("");
   const [aiMessage, setAiMessage] = useState("");
-  const aiInput = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
   const categories = useCategories();
+  useEffect(() => {
+    if (searchParams.get("new") === "1" && categories.data) {
+      setEditor({});
+      setSearchParams(
+        (params) => {
+          params.delete("new");
+          return params;
+        },
+        { replace: true },
+      );
+    }
+  }, [categories.data, searchParams, setSearchParams]);
   const transactions = useTransactions(filters, page, limit, sort);
   const { save, remove } = useTransactionMutations();
   const data = transactions.data;
@@ -98,14 +111,6 @@ export function TransactionsPage() {
             <Icon name="plus" />
             Add transaction
           </button>
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => aiInput.current?.focus()}
-          >
-            <Icon name="assistant" />
-            Add with AI
-          </button>
         </div>
       </div>
       {notice && <Notice message={notice} onDismiss={() => setNotice("")} />}
@@ -133,7 +138,6 @@ export function TransactionsPage() {
         </label>
         <div className="ai-entry-controls">
           <input
-            ref={aiInput}
             id="ai-transaction"
             value={aiText}
             onChange={(event) => {
@@ -150,6 +154,7 @@ export function TransactionsPage() {
             className="button button-primary"
             disabled={!aiText.trim()}
           >
+            <Icon name="assistant" />
             Parse
           </button>
         </div>
@@ -163,6 +168,11 @@ export function TransactionsPage() {
         categories={categories.data}
         filters={filters}
         onChange={changeFilters}
+        sort={sort}
+        onSort={() => {
+          setSort(sort === "desc" ? "asc" : "desc");
+          setPage(1);
+        }}
       />
       {transactions.isPending && (
         <LoadingState message="Loading transactions…" />
@@ -178,11 +188,6 @@ export function TransactionsPage() {
         <TransactionList
           transactions={data.items}
           canEdit={!!categories.data}
-          sort={sort}
-          onSort={() => {
-            setSort(sort === "desc" ? "asc" : "desc");
-            setPage(1);
-          }}
           onEdit={openEditor}
           onDelete={(transaction) => {
             setNotice("");

@@ -1,5 +1,5 @@
 import type { TransactionPage } from "../../../api/types";
-import { Icon } from "../../../components/ui/Icon";
+import { FinancialCard } from "../../../components/ui/FinancialCard";
 import type { IconName } from "../../../components/ui/Icon";
 import { formatUsd } from "../../../lib/currency";
 
@@ -8,13 +8,13 @@ export function TransactionSummary({ data }: { data?: TransactionPage }) {
     label: string;
     value: string;
     icon: IconName;
-    variant: string;
+    variant: "neutral" | "income" | "expense";
   }[] = [
     {
       label: "All transactions",
       value: data ? data.total.toLocaleString("en-US") : "—",
       icon: "layers",
-      variant: "all",
+      variant: "neutral",
     },
     {
       label: "Total income",
@@ -32,18 +32,13 @@ export function TransactionSummary({ data }: { data?: TransactionPage }) {
   return (
     <div className="transactions-summary" aria-label="Transaction totals">
       {cards.map((card) => (
-        <div
+        <FinancialCard
           key={card.label}
-          className={`summary-card summary-${card.variant}`}
-        >
-          <span className="summary-icon">
-            <Icon name={card.icon} />
-          </span>
-          <div>
-            <h2>{card.label}</h2>
-            <p>{card.value}</p>
-          </div>
-        </div>
+          label={card.label}
+          value={card.value}
+          icon={card.icon}
+          tone={card.variant}
+        />
       ))}
     </div>
   );

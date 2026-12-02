@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import type { PropsWithChildren, RefObject } from "react";
+import { Icon } from "./Icon";
 
 interface DialogProps extends PropsWithChildren {
   title: string;
@@ -67,9 +68,20 @@ export function Dialog({
         if (canClose) onClose();
       }}
     >
-      <h2 id={titleId} className="dialog-title">
-        {title}
-      </h2>
+      <div className="dialog-heading">
+        <h2 id={titleId} className="dialog-title">
+          {title}
+        </h2>
+        <button
+          type="button"
+          className="dialog-close"
+          aria-label="Close dialog"
+          disabled={!canClose}
+          onClick={onClose}
+        >
+          <Icon name="close" />
+        </button>
+      </div>
       {children}
     </dialog>
   );
