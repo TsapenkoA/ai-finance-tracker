@@ -1,10 +1,64 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { getComparison, getDashboard } from "../../api/analytics";
+import { errorMessage } from "../../api/client";
+import { BalanceChart } from "../../components/charts/BalanceChart";
 import { EmptyState } from "../../components/feedback/EmptyState";
+import { ErrorState } from "../../components/feedback/ErrorState";
+import { LoadingState } from "../../components/feedback/LoadingState";
+import { FinancialCard } from "../../components/ui/FinancialCard";
+import { Icon } from "../../components/ui/Icon";
+import { MonthPicker } from "../../components/ui/MonthPicker";
+import { formatUsd } from "../../lib/currency";
+import { today } from "../../lib/dates";
+import { monthLabel, previousMonth } from "../../lib/months";
+import { MonthlyComparison } from "./components/MonthlyComparison";
+import { SpendingAnalysis } from "./components/SpendingAnalysis";
 
 export function DashboardPage() {
+  const [month, setMonth] = useState(() => today().slice(0, 7));
+  const [compareTo, setCompareTo] = useState(() => previousMonth(month));
+  const [allTime, setAllTime] = useState(false);
+  const period = allTime ? "all" : month;
+  const dashboard = useQuery({
+    queryKey: ["dashboard", period],
+    queryFn: ({ signal }) => getDashboard(period, signal),
+  });
+  const customComparison = !allTime && compareTo !== previousMonth(month);
+  const comparison = useQuery({
+    queryKey: ["analytics", "comparison", month, compareTo],
+    queryFn: ({ signal }) => getComparison(month, compareTo, signal),
+    enabled: customComparison,
+  });
+  const data = dashboard.data;
+  const compared = customComparison ? comparison.data : data?.comparison;
+  const needsBaseContext =
+    !allTime && !!data?.total_transactions && compared?.previous === "0.00";
+  const baseContext = useQuery({
+    queryKey: ["dashboard", compareTo],
+    queryFn: ({ signal }) => getDashboard(compareTo, signal),
+    enabled: needsBaseContext,
+  });
+  const comparisonPending =
+    (customComparison && comparison.isPending) ||
+    (needsBaseContext && baseContext.isPending);
+  const comparisonError =
+    customComparison && comparison.isError
+      ? comparison.error
+      : needsBaseContext && baseContext.isError
+        ? baseContext.error
+        : undefined;
+  const missingMonths =
+    data && !data.total_transactions
+      ? [month]
+      : needsBaseContext && baseContext.data?.total_transactions === 0
+        ? [compareTo]
+        : [];
+
   return (
-    <section>
+    <section className="dashboard-page">
       <div className="page-heading">
         <div>
           <h1>Dashboard</h1>
@@ -12,17 +66,112 @@ export function DashboardPage() {
             Your financial overview and spending analysis.
           </p>
         </div>
+        <div className="dashboard-periods">
+          <MonthPicker
+            label="Selected month"
+            value={month}
+            disabled={allTime}
+            onChange={(value) => {
+              setMonth(value);
+              setCompareTo(previousMonth(value));
+            }}
+          />
+          {!allTime && (
+            <MonthPicker
+              label="Compare with"
+              value={compareTo}
+              onChange={setCompareTo}
+            />
+          )}
+          <button
+            type="button"
+            className="button button-secondary all-time-button"
+            aria-pressed={allTime}
+            onClick={() => setAllTime(!allTime)}
+          >
+            <Icon name="calendarRange" />
+            All time
+          </button>
+        </div>
       </div>
-      <EmptyState
-        icon="wallet"
-        title="Your financial overview starts here"
-        description="Monthly summaries and spending by category are coming soon. You can already manage your income and expenses in Transactions."
-        action={
-          <Link className="button button-primary" to="/transactions">
-            View transactions
-          </Link>
-        }
-      />
+      {dashboard.isPending && (
+        <LoadingState message="Loading your financial overview…" />
+      )}
+      {dashboard.isError && (
+        <ErrorState
+          message={`Could not load Dashboard. ${errorMessage(dashboard.error)}`}
+          pending={dashboard.isFetching}
+          onRetry={() => void dashboard.refetch()}
+        />
+      )}
+      {data && (
+        <>
+          <div className="dashboard-totals">
+            <FinancialCard
+              label="Balance"
+              value={formatUsd(data.balance)}
+              icon="wallet"
+              tone="balance"
+              negative={data.balance.startsWith("-")}
+            >
+              <BalanceChart points={data.balance_series} />
+            </FinancialCard>
+            <FinancialCard
+              label="Total income"
+              value={formatUsd(data.total_income)}
+              icon="income"
+              tone="income"
+            />
+            <FinancialCard
+              label="Total expenses"
+              value={formatUsd(data.total_expenses)}
+              icon="expense"
+              tone="expense"
+            />
+          </div>
+          <div
+            className={`dashboard-analysis ${allTime ? "all-time-analysis" : ""}`}
+          >
+            {!data.total_transactions ? (
+              <EmptyState
+                icon="wallet"
+                title={
+                  allTime
+                    ? "No transactions yet."
+                    : `No transactions for ${monthLabel(period)}.`
+                }
+                description="Add a transaction to start tracking your finances."
+                action={
+                  <Link
+                    className="button button-primary"
+                    to="/transactions?new=1"
+                  >
+                    <Icon name="plus" />
+                    Add transaction
+                  </Link>
+                }
+              />
+            ) : (
+              <SpendingAnalysis data={data} />
+            )}
+            {!allTime && (
+              <MonthlyComparison
+                data={compared ?? undefined}
+                month={month}
+                compareTo={compareTo}
+                missingMonths={missingMonths}
+                pending={comparisonPending}
+                error={comparisonError}
+                onRetry={() => {
+                  if (customComparison && comparison.isError)
+                    void comparison.refetch();
+                  else void baseContext.refetch();
+                }}
+              />
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }

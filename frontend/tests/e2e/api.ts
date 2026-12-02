@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import type { Comparison, Dashboard } from "../../src/api/analytics";
 
 import type {
   Transaction,
@@ -54,6 +55,11 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
     moreFails: false,
     categoriesFail: false,
     holdList: null as Promise<void> | null,
+    dashboards: {} as Record<string, Dashboard>,
+    comparisons: {} as Record<string, Comparison>,
+    analyticsFail: false,
+    comparisonFail: false,
+    holdDashboard: null as Promise<void> | null,
     summary: undefined as
       | Partial<
           Pick<
@@ -93,6 +99,44 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
     });
     if (url.pathname.endsWith("/health"))
       return reply(route, { status: "ok", database: "ok" });
+    if (url.pathname.endsWith("/dashboard")) {
+      if (state.holdDashboard) await state.holdDashboard;
+      if (state.analyticsFail)
+        return reply(route, { message: "Analytics unavailable." }, 503);
+      const month = url.searchParams.get("month")!;
+      return reply(
+        route,
+        state.dashboards[month] ?? {
+          month,
+          total_income: "0.00",
+          total_expenses: "0.00",
+          balance: "0.00",
+          total_transactions: 0,
+          expense_transactions: 0,
+          categories: [],
+          balance_series: [],
+          comparison: null,
+        },
+      );
+    }
+    if (url.pathname.endsWith("/analytics/comparison")) {
+      if (state.comparisonFail)
+        return reply(route, { message: "Comparison unavailable." }, 503);
+      const month = url.searchParams.get("month")!,
+        compareTo = url.searchParams.get("compare_to")!;
+      return reply(
+        route,
+        state.comparisons[`${month}:${compareTo}`] ?? {
+          month,
+          compare_to: compareTo,
+          current: "0.00",
+          previous: "0.00",
+          difference: "0.00",
+          change_percent: "0.0",
+          categories: [],
+        },
+      );
+    }
     if (url.pathname.endsWith("/categories")) {
       return state.categoriesFail
         ? reply(route, { message: "Categories unavailable." }, 503)
