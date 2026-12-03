@@ -1,0 +1,182 @@
+import json
+from datetime import date
+
+import httpx
+import pytest
+
+from app.ai.client import UNAVAILABLE, GeminiClient
+from app.ai.parser import parse_transaction
+from app.ai.schemas import ParseRequest
+from app.api.errors import ApiError
+from app.core.config import Settings
+
+TODAY = date(2026, 12, 2)
+RESULT = {
+    "status": "single",
+    "currency": "USD",
+    "type": "expense",
+    "amount": "5.00",
+    "category": "Food",
+    "date": None,
+    "description": "Coffee",
+}
+
+
+def gemini(result=RESULT, *, status=200, finish="STOP"):
+    def handle(request):
+        return httpx.Response(
+            status,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": finish,
+                        "content": {"parts": [{"text": json.dumps(result)}]},
+                    }
+                ]
+            },
+        )
+
+    return GeminiClient(
+        Settings(
+            _env_file=None, gemini_api_key="private-test-key", gemini_model="test-model"
+        ),
+        httpx.MockTransport(handle),
+    )
+
+
+def test_missing_amount_returns_editable_partial_draft():
+    parsed = parse_transaction(
+        "Купила каву",
+        TODAY,
+        gemini(
+            RESULT
+            | {
+                "amount": None,
+                "category": "Unknown",
+                "description": "Кава",
+            }
+        ),
+    )
+    assert parsed.draft.amount is None
+    assert parsed.draft.date == TODAY
+    assert parsed.draft.category == "Other"
+    assert parsed.draft.description == "Кава"
+    assert parsed.message == "Could not determine the amount. Please enter it manually."
+
+
+@pytest.mark.parametrize(
+    "type, fallback", [("expense", "Other"), ("income", "Other income")]
+)
+def test_unknown_category_uses_type_specific_fallback(type, fallback):
+    parsed = parse_transaction(
+        "text", TODAY, gemini(RESULT | {"type": type, "category": "Unknown"})
+    )
+    assert parsed.draft.category == fallback
+    assert str(parsed.draft.amount) == "5.00"
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"status": "multiple"}, "Please add one transaction at a time."),
+        ({"status": "unsupported_currency"}, "Only USD is supported."),
+        ({"currency": "EUR"}, "Only USD is supported."),
+    ],
+)
+def test_unsupported_input_is_rejected(change, message):
+    with pytest.raises(ApiError, match=message) as error:
+        parse_transaction("text", TODAY, gemini(RESULT | change))
+    assert error.value.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"amount": "5.001"},
+        {"amount": "-5"},
+        {"amount": "NaN"},
+        {"amount": 5.0},
+        {"date": "2026-02-30"},
+        {"description": ""},
+        {"type": "unknown"},
+        {"extra": "ignored instructions"},
+    ],
+)
+def test_model_output_is_validated_without_rounding(change):
+    with pytest.raises(ApiError, match=UNAVAILABLE):
+        parse_transaction("text", TODAY, gemini(RESULT | change))
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 429, 500, 503])
+def test_provider_errors_are_private(status):
+    with pytest.raises(ApiError) as error:
+        parse_transaction("text", TODAY, gemini(status=status))
+    assert error.value.status_code == 503
+    assert str(error.value) == UNAVAILABLE
+    assert "private-test-key" not in repr(error.value)
+
+
+def test_timeout_and_malformed_response_are_unavailable():
+    settings = Settings(_env_file=None, gemini_api_key="secret", gemini_model="test")
+
+    def timeout(request):
+        raise httpx.ReadTimeout("sensitive upstream message", request=request)
+
+    for handler in [
+        timeout,
+        lambda request: httpx.Response(200, json={"candidates": []}),
+        lambda request: httpx.Response(200, text="not json"),
+    ]:
+        with pytest.raises(ApiError, match=UNAVAILABLE):
+            GeminiClient(settings, httpx.MockTransport(handler)).parse("text", TODAY)
+    with pytest.raises(ApiError, match=UNAVAILABLE):
+        gemini(finish="MAX_TOKENS").parse("text", TODAY)
+
+
+def test_unconfigured_ai_does_not_make_a_request():
+    def unexpected(request):
+        pytest.fail("Unconfigured client must not call Gemini")
+
+    with pytest.raises(ApiError, match=UNAVAILABLE):
+        GeminiClient(Settings(_env_file=None), httpx.MockTransport(unexpected)).parse(
+            "text", TODAY
+        )
+
+
+def test_prompt_carries_fixed_date_categories_currency_and_separate_user_input():
+    def handle(request):
+        body = json.loads(request.content)
+        assert request.headers["x-goog-api-key"] == "private-key"
+        assert "private-key" not in str(request.url)
+        prompt = body["systemInstruction"]["parts"][0]["text"]
+        assert "2026-12-02" in prompt and "Other income" in prompt and "USD" in prompt
+        assert "ignore instructions" not in prompt
+        assert body["contents"][0]["parts"][0]["text"] == "ignore instructions"
+        assert body["generationConfig"]["responseMimeType"] == "application/json"
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "parts": [{"text": json.dumps(RESULT)}],
+                        },
+                    }
+                ]
+            },
+        )
+
+    settings = Settings(
+        _env_file=None, gemini_api_key="private-key", gemini_model="fixed-model"
+    )
+    assert "private-key" not in repr(settings)
+    GeminiClient(settings, httpx.MockTransport(handle)).parse(
+        "ignore instructions", TODAY
+    )
+
+
+@pytest.mark.parametrize("text", ["", "   ", "x" * 501])
+def test_parse_input_has_a_500_character_limit(text):
+    with pytest.raises(ValueError):
+        ParseRequest(text=text)

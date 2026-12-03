@@ -1,4 +1,4 @@
-from pydantic import Field, PostgresDsn
+from pydantic import Field, PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,3 +14,8 @@ class Settings(BaseSettings):
         repr=False,
     )
     cors_origins: list[str] = ["http://localhost:5173"]
+    gemini_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
+    gemini_model: str = Field(
+        default="gemini-3.5-flash-lite", pattern=r"^[A-Za-z0-9._-]+$"
+    )
+    gemini_timeout_seconds: float = Field(default=25, ge=1, le=60)

@@ -38,7 +38,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://finance:finance_local@db:5432/finance}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:5173"]}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-25}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     depends_on:
