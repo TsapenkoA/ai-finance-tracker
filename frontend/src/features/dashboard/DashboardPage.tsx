@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { getComparison, getDashboard } from "../../api/analytics";
 import { errorMessage } from "../../api/client";
 import { BalanceChart } from "../../components/charts/BalanceChart";
+import { BalanceHistoryChart } from "../../components/charts/BalanceHistoryChart";
 import { EmptyState } from "../../components/feedback/EmptyState";
 import { ErrorState } from "../../components/feedback/ErrorState";
 import { LoadingState } from "../../components/feedback/LoadingState";
@@ -168,6 +169,33 @@ export function DashboardPage() {
                   else void baseContext.refetch();
                 }}
               />
+            )}
+            {allTime && data.balance_series.length > 0 && (
+              <section
+                className="dashboard-panel balance-history-panel"
+                aria-labelledby="balance-history-title"
+              >
+                <div className="panel-heading">
+                  <div>
+                    <h2 id="balance-history-title">Balance over time</h2>
+                    <p>
+                      Cumulative income minus expenses across all recorded
+                      dates.
+                    </p>
+                  </div>
+                </div>
+                <BalanceHistoryChart points={data.balance_series} />
+                <div className="balance-history-total">
+                  <span>Current balance</span>
+                  <strong
+                    className={
+                      data.balance.startsWith("-") ? "change-increase" : ""
+                    }
+                  >
+                    {formatUsd(data.balance)}
+                  </strong>
+                </div>
+              </section>
             )}
           </div>
         </>

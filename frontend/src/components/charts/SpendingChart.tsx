@@ -1,16 +1,6 @@
 import type { CategorySpending } from "../../api/analytics";
 import { formatUsd } from "../../lib/currency";
-const colors = [
-  "#126636",
-  "#398554",
-  "#6aa376",
-  "#9cc8a0",
-  "#b5d8bb",
-  "#cee2d0",
-  "#7d9383",
-  "#a5afa8",
-  "#d2d7d4",
-];
+import { categoryColor } from "../../lib/categoryColors";
 export function SpendingChart({
   categories,
   total,
@@ -19,6 +9,7 @@ export function SpendingChart({
   total: string;
 }) {
   let offset = 0;
+  const amount = formatUsd(total);
   return (
     <div className="spending-donut">
       <svg
@@ -34,7 +25,7 @@ export function SpendingChart({
             )
             .join("; ")}
         </title>
-        {categories.map((item, index) => {
+        {categories.map((item) => {
           const share = (Number(item.amount) / Number(total)) * 100;
           const start = offset;
           offset += share;
@@ -46,7 +37,8 @@ export function SpendingChart({
               r="82"
               pathLength="100"
               fill="none"
-              stroke={colors[index % colors.length]}
+              stroke={categoryColor(item.category)}
+              data-category={item.category}
               strokeWidth="27"
               strokeDasharray={`${share} ${100 - share}`}
               strokeDashoffset={-start}
@@ -60,7 +52,13 @@ export function SpendingChart({
         })}
       </svg>
       <div>
-        <strong>{formatUsd(total)}</strong>
+        <strong
+          style={{
+            fontSize: `clamp(11px, ${100 / Math.max(9, amount.length)}cqi, 24px)`,
+          }}
+        >
+          {amount}
+        </strong>
         <span>Total expenses</span>
       </div>
     </div>

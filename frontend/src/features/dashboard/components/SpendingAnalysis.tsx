@@ -3,6 +3,7 @@ import { SpendingChart } from "../../../components/charts/SpendingChart";
 import { categoryIcons, Icon } from "../../../components/ui/Icon";
 import { formatUsd } from "../../../lib/currency";
 import { monthLabel } from "../../../lib/months";
+import { categoryColor } from "../../../lib/categoryColors";
 
 export function SpendingAnalysis({ data }: { data: Dashboard }) {
   return (
@@ -41,7 +42,10 @@ export function SpendingAnalysis({ data }: { data: Dashboard }) {
             {data.categories.map((item) => (
               <div className="spending-category" key={item.category}>
                 <span className="spending-name">
-                  <span className="spending-icon">
+                  <span
+                    className="spending-icon"
+                    style={{ color: categoryColor(item.category) }}
+                  >
                     <Icon name={categoryIcons[item.category] ?? "more"} />
                   </span>
                   {item.category}
@@ -49,7 +53,12 @@ export function SpendingAnalysis({ data }: { data: Dashboard }) {
                 <strong>{formatUsd(item.amount)}</strong>
                 <span className="spending-share">{item.share_percent}%</span>
                 <div className="spending-track" aria-hidden="true">
-                  <span style={{ width: `${item.share_percent}%` }} />
+                  <span
+                    style={{
+                      width: `${item.share_percent}%`,
+                      background: categoryColor(item.category),
+                    }}
+                  />
                 </div>
               </div>
             ))}

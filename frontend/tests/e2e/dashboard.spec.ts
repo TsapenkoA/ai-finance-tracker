@@ -95,6 +95,28 @@ test("renders reference totals, real chart points and responsive analysis", asyn
     "Oct 20, 2026: $1,649.50",
   );
   await expect(page.locator(".spending-donut circle")).toHaveCount(4);
+  const categoryStrokes = await page
+    .locator(".spending-donut circle")
+    .evaluateAll((circles) =>
+      circles.map((circle) => circle.getAttribute("stroke")),
+    );
+  expect(new Set(categoryStrokes).size).toBe(4);
+  for (const row of await page.locator(".spending-category").all()) {
+    const category = await row.locator(".spending-name").innerText();
+    const stroke = await page
+      .locator(`.spending-donut circle[data-category="${category.trim()}"]`)
+      .getAttribute("stroke");
+    const barColor = await row
+      .locator(".spending-track span")
+      .evaluate((element) => element.style.backgroundColor);
+    expect(
+      await page.evaluate((color) => {
+        const element = document.createElement("span");
+        element.style.color = color!;
+        return element.style.color;
+      }, stroke),
+    ).toBe(barColor);
+  }
   await expect(page.locator(".spending-category").first()).toContainText(
     "59.2%",
   );
@@ -127,6 +149,11 @@ test("switches comparison, validates the month picker and hides comparison for a
     comparison: null,
     total_expenses: "2550.50",
     balance: "449.50",
+    balance_series: [
+      { date: "2026-09-01", balance: "-800.00" },
+      { date: "2026-10-01", balance: "1900.00" },
+      { date: "2026-10-20", balance: "449.50" },
+    ],
   };
   api.comparisons["2026-10:2026-08"] = {
     ...comparison,
@@ -164,6 +191,16 @@ test("switches comparison, validates the month picker and hides comparison for a
   ).toContainText("$449.50");
   await expect(page.locator(".comparison-panel")).toHaveCount(0);
   await expect(
+    page.getByRole("heading", { name: "Balance over time", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".balance-history-chart circle")).toHaveCount(3);
+  await expect(
+    page.locator(".balance-history-chart circle").first(),
+  ).toHaveAttribute("data-balance", "-800.00");
+  await expect(
+    page.locator(".balance-history-chart circle").last(),
+  ).toHaveAttribute("data-balance", "449.50");
+  await expect(
     page.getByRole("button", { name: /^Compare with:/ }),
   ).toHaveCount(0);
   expect(
@@ -173,6 +210,7 @@ test("switches comparison, validates the month picker and hides comparison for a
     ),
   ).toBe(true);
   await page.getByRole("button", { name: "All time", exact: true }).click();
+  await expect(page.locator(".balance-history-panel")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Selected month: October 2026" })
     .click();
