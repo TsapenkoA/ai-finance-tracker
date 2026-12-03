@@ -6,6 +6,7 @@ RUN npm ci
 
 COPY index.html tsconfig.json vite.config.ts ./
 COPY src ./src
+COPY public ./public
 RUN chown -R node:node /app
 USER node
 

@@ -2,7 +2,7 @@
 
 FinTrack is a personal finance web app with **AI-powered transaction entry** and an assistant for exploring recorded income and expenses.
 
-> **Status:** Manual transactions, the analytics API, and a responsive Dashboard are available. AI features are planned.
+> **Status:** Manual transactions, analytics, Dashboard, Gemini transaction drafts, and the financial assistant are available.
 
 
 ## Tech Stack
@@ -11,11 +11,6 @@ FinTrack is a personal finance web app with **AI-powered transaction entry** and
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS.
 - **AI:** Google Gemini API.
 - **Local runtime:** Docker Compose.
-
-# Planned Features
-
-- **AI entry:** turn text into an editable draft; save only after confirmation.
-- **Assistant:** ask questions about your transactions and inspect the data used.
 
 ## Local Setup
 
@@ -51,6 +46,20 @@ GET endpoints under `/api/v1`:
 - `/analytics/comparison?month=2026-10&compare_to=2026-09`: expense changes overall and for every expense category, sorted by absolute difference.
 
 The month defaults to the current calendar month; `compare_to` defaults to the previous month. Money is returned as decimal strings with two places; percentages have one place (for example `"12.5"`) or `"new"` for a positive amount against a zero base. Empty periods return zeros and no spending categories. Monthly balance starts from zero; all-time balance spans all recorded dates.
+
+## AI Transaction Entry
+
+Set `GEMINI_API_KEY` in the server `.env`, then recreate the backend. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`; `GEMINI_TIMEOUT_SECONDS` defaults to 25. The key stays on the server; manual entry works without Gemini.
+
+`POST /api/v1/ai/parse` accepts `{ "text": "Bought coffee for $5" }` (maximum 500 characters) and returns an editable draft without saving. `POST /api/v1/ai/confirm` validates the edited transaction and saves it with `source=ai`. Only USD and one transaction per input are supported.
+
+Run the four provider examples and three-run repeatability checks with `RUN_GEMINI_LIVE=1` and `uv run --frozen pytest tests/test_ai_live.py` from `backend`. These optional checks make real Gemini requests using a fixed date and the configured model.
+
+## Financial Assistant
+
+`POST /api/v1/assistant` accepts `{ "question": "Where did most of my money go in October 2026?", "period": "2026-12" }`. Named periods override the selection. Supported questions cover spending categories, category totals, month comparisons, balances, and summaries. All numbers come from the shared analytics service; invalid numeric claims fall back to the same facts in a template.
+
+Responses include `answer`, `period`, and a timestamped `data_used` snapshot. The chat preserves answers within the browser session, offers copy/retry, and never modifies transactions or executes generated SQL. Gemini uses the same server configuration as AI entry.
 
 ## Checks
 
