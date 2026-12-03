@@ -158,9 +158,17 @@ test("search shortcut, sorting and AI availability message work", async ({
   await aiInput.fill("Bought coffee for $5");
   await page.getByRole("button", { name: "Parse", exact: true }).click();
   await expect(
-    page.getByText("AI parsing is not available yet.", { exact: false }),
+    page.getByText(
+      "AI is unavailable right now. You can still add transactions manually.",
+      { exact: true },
+    ),
   ).toBeVisible();
-  expect(api.requests.some((request) => request.method === "POST")).toBe(false);
+  expect(
+    api.requests
+      .filter((request) => request.method === "POST")
+      .map((request) => request.path),
+  ).toEqual(["/api/v1/ai/parse"]);
+  expect(api.rows).toHaveLength(70);
 });
 
 test("custom selects support keyboard selection, Escape and outside click", async ({

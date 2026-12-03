@@ -35,6 +35,9 @@ import {
   Wifi,
   AlignLeft,
   ChartNoAxesColumnIncreasing,
+  Copy,
+  SendHorizontal,
+  Database,
 } from "lucide-react";
 import type { LucideProps } from "lucide-react";
 
@@ -75,6 +78,9 @@ const icons = {
   connection: Wifi,
   description: AlignLeft,
   chart: ChartNoAxesColumnIncreasing,
+  copy: Copy,
+  send: SendHorizontal,
+  database: Database,
 };
 export type IconName = keyof typeof icons;
 export const categoryIcons: Record<string, IconName> = {

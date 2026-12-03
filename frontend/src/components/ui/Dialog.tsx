@@ -26,7 +26,12 @@ export function Dialog({
     dialog.querySelector<HTMLElement>("[data-dialog-focus]")?.focus();
     return () => {
       dialog.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
+      if (
+        previousFocus instanceof HTMLElement &&
+        previousFocus !== document.body &&
+        previousFocus.isConnected &&
+        !previousFocus.matches(":disabled")
+      )
         previousFocus.focus();
       else fallbackFocus.current?.focus();
     };

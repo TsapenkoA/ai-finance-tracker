@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { errorMessage } from "../../api/client";
+import { parseTransaction } from "../../api/ai";
 import type {
   Transaction,
   TransactionFilters as Filters,
@@ -38,6 +39,10 @@ export function TransactionsPage() {
   const [deleting, setDeleting] = useState<Transaction | null>(null);
   const [aiText, setAiText] = useState("");
   const [aiMessage, setAiMessage] = useState("");
+  const [aiPending, setAiPending] = useState(false);
+  const aiPendingRef = useRef(false);
+  const [aiDraft, setAiDraft] = useState<TransactionInput | null>(null);
+  const aiInput = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
   const categories = useCategories();
@@ -54,7 +59,7 @@ export function TransactionsPage() {
     }
   }, [categories.data, searchParams, setSearchParams]);
   const transactions = useTransactions(filters, page, limit, sort);
-  const { save, remove } = useTransactionMutations();
+  const { save, remove, confirm } = useTransactionMutations();
   const data = transactions.data;
   const filtered = Object.values(filters).some(Boolean);
   const changeFilters = useCallback((next: Filters) => {
@@ -89,6 +94,33 @@ export function TransactionsPage() {
         setNotice("Transaction deleted.");
       },
     });
+  }
+
+  async function parseWithAI() {
+    if (aiPendingRef.current || !aiText.trim()) return;
+    aiPendingRef.current = true;
+    setAiPending(true);
+    setAiMessage("");
+    setNotice("");
+    confirm.reset();
+    try {
+      const result = await parseTransaction(aiText.trim());
+      setAiDraft({ ...result.draft, amount: result.draft.amount ?? "" });
+      setAiMessage(result.message ?? "");
+    } catch (error) {
+      setAiMessage(errorMessage(error));
+    } finally {
+      aiPendingRef.current = false;
+      setAiPending(false);
+    }
+  }
+
+  async function confirmWithAI(input: TransactionInput) {
+    await confirm.mutateAsync(input);
+    setAiDraft(null);
+    setAiText("");
+    setAiMessage("");
+    setNotice("Transaction added.");
   }
 
   return (
@@ -127,9 +159,7 @@ export function TransactionsPage() {
         aria-label="Add with AI"
         onSubmit={(event) => {
           event.preventDefault();
-          setAiMessage(
-            "AI parsing is not available yet. Please add this transaction manually.",
-          );
+          void parseWithAI();
         }}
       >
         <label htmlFor="ai-transaction">
@@ -139,26 +169,32 @@ export function TransactionsPage() {
         <div className="ai-entry-controls">
           <input
             id="ai-transaction"
+            ref={aiInput}
             value={aiText}
             onChange={(event) => {
               setAiText(event.target.value);
               setAiMessage("");
             }}
             placeholder="Bought coffee for $5"
-            maxLength={2000}
+            maxLength={500}
+            disabled={aiPending}
             required
             aria-describedby={aiMessage ? "ai-entry-message" : undefined}
           />
           <button
             type="submit"
             className="button button-primary"
-            disabled={!aiText.trim()}
+            disabled={!aiText.trim() || aiPending || !categories.data}
+            aria-busy={aiPending}
           >
-            <Icon name="assistant" />
-            Parse
+            <Icon
+              name={aiPending ? "loader" : "assistant"}
+              className={aiPending ? "spinner" : undefined}
+            />
+            {aiPending ? "Parsing…" : "Parse"}
           </button>
         </div>
-        {aiMessage && (
+        {aiMessage && !aiDraft && (
           <p id="ai-entry-message" role="status">
             {aiMessage}
           </p>
@@ -241,6 +277,29 @@ export function TransactionsPage() {
           onCancel={() => setDeleting(null)}
           fallbackFocus={addButton}
         />
+      )}
+      {aiDraft && categories.data && (
+        <Dialog
+          title="Review AI transaction"
+          canClose={!confirm.isPending}
+          onClose={() => {
+            setAiDraft(null);
+            setAiMessage("");
+          }}
+          fallbackFocus={aiInput}
+        >
+          {aiMessage && <p role="status">{aiMessage}</p>}
+          <TransactionForm
+            initialValues={aiDraft}
+            confirm
+            categories={categories.data}
+            onSave={confirmWithAI}
+            onCancel={() => {
+              setAiDraft(null);
+              setAiMessage("");
+            }}
+          />
+        </Dialog>
       )}
     </section>
   );

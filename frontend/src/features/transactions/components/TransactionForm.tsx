@@ -17,6 +17,8 @@ import { defaultCategories, transactionSchema } from "../schemas";
 
 interface TransactionFormProps {
   transaction?: Transaction;
+  initialValues?: TransactionInput;
+  confirm?: boolean;
   categories: Categories;
   onSave: (data: TransactionInput) => Promise<void>;
   onCancel: () => void;
@@ -32,6 +34,8 @@ const fieldNames = [
 
 export function TransactionForm({
   transaction,
+  initialValues,
+  confirm = false,
   categories,
   onSave,
   onCancel,
@@ -60,13 +64,13 @@ export function TransactionForm({
           description: transaction.description,
           category: transaction.category,
         }
-      : {
+      : (initialValues ?? {
           type: "expense",
           amount: "",
           date: today(),
           description: "",
           category: "Other",
-        },
+        }),
   });
   const type = watch("type");
   useEffect(() => {
@@ -260,14 +264,22 @@ export function TransactionForm({
           </button>
           <button type="submit" className="button button-primary">
             <Icon
-              name={isSubmitting ? "loader" : transaction ? "check" : "plus"}
+              name={
+                isSubmitting
+                  ? "loader"
+                  : transaction || confirm
+                    ? "check"
+                    : "plus"
+              }
               className={isSubmitting ? "spinner" : undefined}
             />
             {isSubmitting
               ? "Saving…"
-              : transaction
-                ? "Save changes"
-                : "Add transaction"}
+              : confirm
+                ? "Confirm"
+                : transaction
+                  ? "Save changes"
+                  : "Add transaction"}
           </button>
         </div>
       </fieldset>

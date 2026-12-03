@@ -26,6 +26,7 @@ export function errorMessage(error: unknown): string {
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
+  timeout = 10_000,
 ): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
@@ -36,8 +37,8 @@ export async function apiRequest<T>(
     ...options,
     headers,
     signal: options.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(10_000)])
-      : AbortSignal.timeout(10_000),
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(timeout)])
+      : AbortSignal.timeout(timeout),
   });
 
   if (!response.ok) {

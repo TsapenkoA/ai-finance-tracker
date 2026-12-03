@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { confirmTransaction } from "../../api/ai";
 import {
   createTransaction,
   deleteTransaction,
@@ -47,5 +48,9 @@ export function useTransactionMutations() {
     mutationFn: deleteTransaction,
     onSuccess: refresh,
   });
-  return { save, remove };
+  const confirm = useMutation({
+    mutationFn: confirmTransaction,
+    onSuccess: refresh,
+  });
+  return { save, remove, confirm };
 }

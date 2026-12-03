@@ -55,6 +55,16 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
     moreFails: false,
     categoriesFail: false,
     holdList: null as Promise<void> | null,
+    aiUnavailable: true,
+    aiMessage: null as string | null,
+    aiDraft: {
+      type: "expense",
+      amount: "5.00" as string | null,
+      category: "Food",
+      description: "Coffee",
+      date: "2026-12-02",
+    },
+    holdConfirm: null as Promise<void> | null,
     dashboards: {} as Record<string, Dashboard>,
     comparisons: {} as Record<string, Comparison>,
     analyticsFail: false,
@@ -142,6 +152,18 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
         ? reply(route, { message: "Categories unavailable." }, 503)
         : reply(route, categories);
     }
+    if (url.pathname.endsWith("/ai/parse")) {
+      return state.aiUnavailable
+        ? reply(
+            route,
+            {
+              message:
+                "AI is unavailable right now. You can still add transactions manually.",
+            },
+            503,
+          )
+        : reply(route, { draft: state.aiDraft, message: state.aiMessage });
+    }
     if (method === "GET" && url.pathname.endsWith("/transactions")) {
       if (state.holdList) await state.holdList;
       if (
@@ -199,6 +221,8 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
       });
     }
     if (method === "POST" || method === "PATCH") {
+      if (url.pathname.endsWith("/ai/confirm") && state.holdConfirm)
+        await state.holdConfirm;
       if (state.saveStatus)
         return reply(
           route,
@@ -212,7 +236,10 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
           state.saveStatus,
         );
       if (method === "POST") {
-        const created = transaction(nextId++, body);
+        const created = transaction(nextId++, {
+          ...body,
+          source: url.pathname.endsWith("/ai/confirm") ? "ai" : "manual",
+        });
         state.rows.push(created);
         return reply(route, created, 201);
       }

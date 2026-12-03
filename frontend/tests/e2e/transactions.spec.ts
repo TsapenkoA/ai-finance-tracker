@@ -2,6 +2,33 @@ import { expect, test } from "@playwright/test";
 
 import { mockApi, transaction } from "./api";
 
+test("deleting the last record on a page returns to an existing page with selection totals", async ({
+  page,
+}) => {
+  await mockApi(
+    page,
+    Array.from({ length: 51 }, (_, index) => transaction(index + 1)),
+  );
+  await page.goto("/transactions");
+  await expect(page.getByText("$255.00", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.locator(".transaction-row")).toHaveCount(1);
+  await expect(page.getByText("$255.00", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Delete Coffee 1", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Delete transaction", exact: true })
+    .click();
+  await expect(page.getByText("Showing 1–50 of 50 transactions")).toBeVisible();
+  await expect(page.getByText("$250.00", { exact: true })).toBeVisible();
+  await expect(page.locator(".transaction-row")).toHaveCount(50);
+  await expect(
+    page.getByRole("button", { name: "Previous page" }),
+  ).toBeDisabled();
+});
+
 test("creates, edits and deletes transactions with refreshed results", async ({
   page,
 }) => {
