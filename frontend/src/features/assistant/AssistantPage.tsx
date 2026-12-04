@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { askAssistant } from "../../api/ai";
@@ -12,6 +12,8 @@ import { MonthPicker } from "../../components/ui/MonthPicker";
 import { today } from "../../lib/dates";
 import { monthLabel } from "../../lib/months";
 import { AssistantContext, AssistantVisual, DataUsed } from "./AssistantFacts";
+import { useSessionState } from "../../lib/useSessionState";
+import { QueryStatus, useOnline } from "../../components/feedback/QueryStatus";
 
 interface Turn {
   id: number;
@@ -53,8 +55,17 @@ function restoreTurns(): Turn[] {
   }
 }
 
-export function AssistantPage() {
-  const [month, setMonth] = useState(() => today().slice(0, 7));
+export function AssistantPage({ active = true }: { active?: boolean }) {
+  const [month, setMonth] = useSessionState("fintrack-assistant-period", today().slice(0, 7));
+  const [allTime, setAllTime] = useSessionState("fintrack-assistant-all", false);
+  const online = useOnline();
+  const [contextOpen, setContextOpen] = useState(() => !window.matchMedia("(max-width: 800px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 800px)");
+    const update = () => setContextOpen(!media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>(restoreTurns);
   const [pending, setPending] = useState<number | null>(null);
@@ -70,25 +81,26 @@ export function AssistantPage() {
     try {
       sessionStorage.setItem(sessionKey, JSON.stringify(turns));
     } catch {}
-    if (history.current)
+    if (active && history.current)
       history.current.scrollTop = history.current.scrollHeight;
-  }, [turns]);
+  }, [turns, active]);
   const selectedAnswer = turns.find((turn) => turn.id === selected)?.response;
   const dashboard = useQuery({
-    queryKey: ["dashboard", month],
-    queryFn: ({ signal }) => getDashboard(month, signal),
-    enabled: !selectedAnswer,
+    queryKey: ["dashboard", allTime ? "all" : month],
+    queryFn: ({ signal }) => getDashboard(allTime ? "all" : month, signal),
+    enabled: active && !selectedAnswer,
+    placeholderData: keepPreviousData,
   });
   const context =
     selectedAnswer?.data_used.dashboard ??
     (!selectedAnswer ? dashboard.data : undefined);
 
   async function send(text: string, retry?: Turn) {
-    if (!text.trim() || sending.current) return;
+    if (!text.trim() || sending.current || !online) return;
     const turn = retry ?? {
       id: ++nextId.current,
       question: text.trim(),
-      period: month,
+      period: allTime ? "all" : month,
     };
     sending.current = true;
     setPending(turn.id);
@@ -134,6 +146,8 @@ export function AssistantPage() {
     }
   }
 
+  if (!active) return null;
+
   return (
     <section className="assistant-page">
       <div className="page-heading">
@@ -148,14 +162,18 @@ export function AssistantPage() {
             </p>
           </div>
         </div>
-        <MonthPicker
+        <div className="dashboard-periods"><MonthPicker
           label="Period for new questions"
           value={month}
+          disabled={allTime}
           onChange={(value) => {
             setMonth(value);
             setSelected(null);
           }}
-        />
+        /><button type="button" className="button button-secondary all-time-button"
+          aria-pressed={allTime} onClick={() => { setAllTime(!allTime); setSelected(null); }}>
+          <Icon name="calendarRange" />All time
+        </button></div>
       </div>
       <div className="assistant-layout">
         <div className="assistant-chat">
@@ -266,6 +284,7 @@ export function AssistantPage() {
               onChange={(event) => setQuestion(event.target.value)}
               placeholder="Ask a question…"
               maxLength={500}
+              aria-describedby="assistant-data-notice"
               rows={1}
               required
               onKeyDown={(event) => {
@@ -283,7 +302,7 @@ export function AssistantPage() {
               type="submit"
               className="button button-primary"
               aria-label="Send question"
-              disabled={!question.trim() || pending !== null}
+              disabled={!question.trim() || pending !== null || !online}
             >
               <Icon
                 name={pending !== null ? "loader" : "send"}
@@ -291,6 +310,11 @@ export function AssistantPage() {
               />
             </button>
           </form>
+          <QueryStatus />
+          <p id="assistant-data-notice" className="field-hint">
+            Questions and relevant financial summaries are sent to Google
+            Gemini.
+          </p>
           <div
             className="assistant-suggestions"
             aria-label="Suggested questions"
@@ -299,7 +323,7 @@ export function AssistantPage() {
               <button
                 key={text}
                 type="button"
-                disabled={pending !== null}
+                disabled={pending !== null || !online}
                 onClick={() => void send(text)}
               >
                 <Icon
@@ -318,7 +342,10 @@ export function AssistantPage() {
             ))}
           </div>
         </div>
+        <details className="assistant-context-details" open={contextOpen}
+          onToggle={(event) => setContextOpen(event.currentTarget.open)}><summary>Financial context</summary>
         <aside className="assistant-sidebar" aria-label="Financial context">
+          <QueryStatus updating={!selectedAnswer && dashboard.isFetching} previous={dashboard.isPlaceholderData} />
           {context ? (
             <AssistantContext data={context} snapshot={!!selectedAnswer} />
           ) : selectedAnswer ? (
@@ -336,6 +363,7 @@ export function AssistantPage() {
             <LoadingState message="Loading financial context…" />
           )}
         </aside>
+        </details>
       </div>
     </section>
   );

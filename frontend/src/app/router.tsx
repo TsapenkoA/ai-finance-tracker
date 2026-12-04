@@ -1,7 +1,6 @@
 import { createBrowserRouter, Link } from "react-router-dom";
 
 import { AppLayout } from "../components/layout/AppLayout";
-import { AssistantPage } from "../features/assistant/AssistantPage";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
 import { TransactionsPage } from "../features/transactions/TransactionsPage";
 
@@ -11,7 +10,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: "transactions", element: <TransactionsPage /> },
-      { path: "assistant", element: <AssistantPage /> },
+      { path: "assistant", element: null },
       {
         path: "*",
         element: (

@@ -2,6 +2,60 @@ import { expect, test } from "@playwright/test";
 
 import { mockApi, transaction } from "./api";
 
+test("keeps all transaction details and actions visible on narrow screens", async ({
+  page,
+}) => {
+  await mockApi(page, [
+    transaction(1),
+    transaction(2, {
+      description: "Longdescription".repeat(15),
+      amount: "999999999999.99",
+      category: "Entertainment",
+    }),
+  ]);
+  await page.goto("/transactions");
+  for (const width of [320, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator(".transaction-row")).toHaveCount(2);
+    expect(
+      await page
+        .locator(".transactions-table-wrap")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    expect(
+      await page.locator(".transaction-row").evaluateAll((rows) =>
+        rows.every((row) =>
+          [...row.querySelectorAll("td")].every((cell) => {
+            const bounds = cell.getBoundingClientRect();
+            const parent = row.getBoundingClientRect();
+            return (
+              bounds.left >= parent.left && bounds.right <= parent.right + 1
+            );
+          }),
+        ),
+      ),
+    ).toBe(true);
+    await expect(
+      page.getByRole("button", { name: "Edit Coffee 1", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Delete Coffee 1", exact: true }),
+    ).toBeVisible();
+  }
+  await page
+    .getByRole("button", { name: "Edit Coffee 1", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Edit transaction" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
 test("renders the five-column Transactions layout", async ({
   page,
 }, testInfo) => {

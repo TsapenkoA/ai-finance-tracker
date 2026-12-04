@@ -1,5 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useSessionState } from "../../lib/useSessionState";
+import { QueryStatus, useOnline } from "../../components/feedback/QueryStatus";
 import { Link } from "react-router-dom";
 
 import { getComparison, getDashboard } from "../../api/analytics";
@@ -19,13 +20,15 @@ import { MonthlyComparison } from "./components/MonthlyComparison";
 import { SpendingAnalysis } from "./components/SpendingAnalysis";
 
 export function DashboardPage() {
-  const [month, setMonth] = useState(() => today().slice(0, 7));
-  const [compareTo, setCompareTo] = useState(() => previousMonth(month));
-  const [allTime, setAllTime] = useState(false);
+  const [month, setMonth] = useSessionState("fintrack-dashboard-month", today().slice(0, 7));
+  const [compareTo, setCompareTo] = useSessionState("fintrack-dashboard-compare", previousMonth(month));
+  const [allTime, setAllTime] = useSessionState("fintrack-dashboard-all", false);
+  const online = useOnline();
   const period = allTime ? "all" : month;
   const dashboard = useQuery({
     queryKey: ["dashboard", period],
     queryFn: ({ signal }) => getDashboard(period, signal),
+    placeholderData: keepPreviousData,
   });
   const customComparison = !allTime && compareTo !== previousMonth(month);
   const comparison = useQuery({
@@ -34,7 +37,7 @@ export function DashboardPage() {
     enabled: customComparison,
   });
   const data = dashboard.data;
-  const compared = customComparison ? comparison.data : data?.comparison;
+  const compared = customComparison ? comparison.data : data?.month === period ? data?.comparison : undefined;
   const needsBaseContext =
     !allTime && !!data?.total_transactions && compared?.previous === "0.00";
   const baseContext = useQuery({
@@ -43,6 +46,7 @@ export function DashboardPage() {
     enabled: needsBaseContext,
   });
   const comparisonPending =
+    dashboard.isPlaceholderData ||
     (customComparison && comparison.isPending) ||
     (needsBaseContext && baseContext.isPending);
   const comparisonError =
@@ -95,7 +99,8 @@ export function DashboardPage() {
           </button>
         </div>
       </div>
-      {dashboard.isPending && (
+      <QueryStatus updating={dashboard.isFetching} previous={dashboard.isPlaceholderData} />
+      {dashboard.isPending && online && (
         <LoadingState message="Loading your financial overview…" />
       )}
       {dashboard.isError && (
@@ -139,7 +144,7 @@ export function DashboardPage() {
                 title={
                   allTime
                     ? "No transactions yet."
-                    : `No transactions for ${monthLabel(period)}.`
+                    : `No transactions for ${monthLabel(data.month)}.`
                 }
                 description="Add a transaction to start tracking your finances."
                 action={
@@ -170,7 +175,7 @@ export function DashboardPage() {
                 }}
               />
             )}
-            {allTime && data.balance_series.length > 0 && (
+            {allTime && data.month === "all" && data.balance_series.length > 0 && (
               <section
                 className="dashboard-panel balance-history-panel"
                 aria-labelledby="balance-history-title"
@@ -186,7 +191,7 @@ export function DashboardPage() {
                 </div>
                 <BalanceHistoryChart points={data.balance_series} />
                 <div className="balance-history-total">
-                  <span>Current balance</span>
+                  <span>Balance across all recorded dates</span>
                   <strong
                     className={
                       data.balance.startsWith("-") ? "change-increase" : ""

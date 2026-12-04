@@ -8,6 +8,8 @@ import type {
 import { Select } from "../../../components/ui/Select";
 import { Icon } from "../../../components/ui/Icon";
 import { formatShortDate } from "../../../lib/dates";
+import { today } from "../../../lib/dates";
+import { monthRange, previousMonth } from "../../../lib/months";
 import { emptyFilters, filterSchema } from "../schemas";
 
 interface TransactionFiltersProps {
@@ -36,6 +38,7 @@ export function TransactionFilters({
   const rangeRef = useRef<HTMLDivElement>(null);
   const rangeButton = useRef<HTMLButtonElement>(null);
   const endDate = useRef<HTMLInputElement>(null);
+  useEffect(() => { setSearch(filters.q); }, [filters.q]);
   const options = categories
     ? filters.type
       ? categories[filters.type]
@@ -49,15 +52,6 @@ export function TransactionFilters({
         : filters.date_to
           ? `Until ${formatShortDate(filters.date_to, false)}`
           : "All dates";
-
-  useEffect(() => {
-    if (search.trim() === filters.q) return;
-    const timer = window.setTimeout(
-      () => onChange({ ...filters, q: search.trim() }),
-      300,
-    );
-    return () => window.clearTimeout(timer);
-  }, [search, filters, onChange]);
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -102,6 +96,7 @@ export function TransactionFilters({
   }
 
   return (
+    <div className="transaction-filter-block">
     <form
       className="transaction-toolbar"
       aria-label="Filter transactions"
@@ -116,7 +111,10 @@ export function TransactionFilters({
         <input
           ref={searchRef}
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            onChange({ ...filters, q: event.target.value.trim() });
+          }}
           placeholder="Search transactions..."
           maxLength={255}
           aria-keyshortcuts="Control+k Meta+k"
@@ -269,5 +267,14 @@ export function TransactionFilters({
         Clear filters
       </button>
     </form>
+    <div className="quick-periods" aria-label="Quick date filters">
+      {[["This month", today().slice(0, 7)], ["Last month", previousMonth(today().slice(0, 7))]].map(([label, month]) => {
+        const dates = monthRange(month);
+        return <button key={label} type="button" className="button button-quiet"
+          aria-pressed={filters.date_from === dates.date_from && filters.date_to === dates.date_to}
+          onClick={() => onChange({ ...filters, ...dates })}>{label}</button>;
+      })}
+    </div>
+    </div>
   );
 }

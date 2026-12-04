@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { confirmTransaction } from "../../api/ai";
 import {
@@ -24,11 +25,19 @@ export function useTransactions(
   limit: number,
   sort: "asc" | "desc",
 ) {
-  return useQuery({
-    queryKey: ["transactions", filters, page, limit, sort],
+  const [search, setSearch] = useState(filters.q);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(filters.q), 300);
+    return () => window.clearTimeout(timer);
+  }, [filters.q]);
+  const queryFilters = { ...filters, q: search };
+  const query = useQuery({
+    queryKey: ["transactions", queryFilters, page, limit, sort],
+    placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
-      getTransactions(filters, page, limit, sort, signal),
+      getTransactions(queryFilters, page, limit, sort, signal),
   });
+  return { ...query, isSearchPending: search !== filters.q };
 }
 
 export function useTransactionMutations() {

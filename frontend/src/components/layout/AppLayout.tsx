@@ -6,11 +6,15 @@ import { getHealth } from "../../api/health";
 import { Icon } from "../ui/Icon";
 import { Brand } from "./Brand";
 import { Navigation } from "./Navigation";
+import { AssistantPage } from "../../features/assistant/AssistantPage";
+import { useOnline } from "../feedback/QueryStatus";
 
 export function AppLayout() {
   const path = useLocation().pathname;
   const isTransactions = path === "/transactions";
   const isDashboard = path === "/";
+  const isAssistant = path === "/assistant";
+  const online = useOnline();
   useEffect(() => {
     document.title = isTransactions
       ? "FinTrack — Transactions"
@@ -21,7 +25,7 @@ export function AppLayout() {
     queryFn: ({ signal }) => getHealth(signal),
     refetchInterval: 30_000,
   });
-  const connected = health.isSuccess && health.data.status === "ok";
+  const connected = online && health.isSuccess && health.data.status === "ok";
 
   return (
     <div
@@ -30,7 +34,7 @@ export function AppLayout() {
           ? "transactions-shell"
           : isDashboard
             ? "dashboard-shell"
-            : undefined
+            : isAssistant ? "assistant-shell" : undefined
       }
     >
       <a className="skip-link" href="#main">
@@ -51,7 +55,7 @@ export function AppLayout() {
                   className={health.isPending ? "spinner" : undefined}
                 />
               </span>
-              {health.isPending
+              {!online ? "Offline" : health.isPending
                 ? "Connecting…"
                 : connected
                   ? "Connected"
@@ -72,6 +76,9 @@ export function AppLayout() {
       </header>
       <main id="main" className="main-content" tabIndex={-1}>
         <Outlet />
+        <div hidden={!isAssistant} className="assistant-route">
+          <AssistantPage active={isAssistant} />
+        </div>
       </main>
     </div>
   );

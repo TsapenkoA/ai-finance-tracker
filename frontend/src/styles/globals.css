@@ -47,6 +47,11 @@
   textarea {
     @apply accent-ink;
   }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
 
   [aria-invalid="true"]:focus-visible {
     @apply outline-expense;
@@ -1090,11 +1095,24 @@ body:has(dialog[open]) {
 .spending-content {
   display: grid;
   grid-template-columns: minmax(140px, 0.75fr) minmax(0, 1.4fr);
-  align-items: center;
+  align-items: start;
   gap: 18px;
   margin-top: 16px;
   min-height: 220px;
 }
+.spending-name {
+  color: inherit;
+  text-decoration: none;
+}
+.spending-name:hover { text-decoration: underline; }
+.query-status {
+  color: var(--color-muted);
+  font-size: 13px;
+  padding: 8px 0;
+}
+.quick-periods { display: flex; gap: 8px; margin-top: 6px; }
+.quick-periods .button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+.quick-periods [aria-pressed="true"] { background: var(--color-subtle); color: var(--color-ink); }
 .spending-donut {
   container-type: inline-size;
   aspect-ratio: 1;
@@ -2086,6 +2104,114 @@ body:has(dialog[open]) {
   cursor: not-allowed;
 }
 
+@media (max-width: 1199px) {
+  .transactions-table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+  .transactions-table {
+    display: block;
+    min-width: 0;
+  }
+  .transactions-table colgroup {
+    display: none;
+  }
+  .transactions-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .transactions-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+  .transactions-table .transaction-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "description amount" "category actions" "date actions";
+    align-items: center;
+    gap: 7px 12px;
+    height: auto;
+    padding: 14px;
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+    background: #fff;
+  }
+  .transactions-table td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .transactions-table .cell-description {
+    grid-area: description;
+    align-self: start;
+  }
+  .transactions-table .cell-amount {
+    grid-area: amount;
+    align-self: start;
+  }
+  .transactions-table .cell-category {
+    grid-area: category;
+    text-align: left;
+  }
+  .transactions-table .cell-date {
+    grid-area: date;
+  }
+  .transactions-table .cell-actions {
+    grid-area: actions;
+    justify-self: end;
+    align-self: end;
+  }
+  .transactions-table .description-content > span {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    font-weight: 500;
+  }
+  .transactions-table .category-pill {
+    padding: 4px 9px;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .transactions-table .category-pill > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .transactions-table .transaction-date {
+    font-size: 13px;
+    gap: 6px;
+    white-space: normal;
+  }
+  .transactions-table .transaction-date svg {
+    width: 16px;
+    height: 16px;
+  }
+  .transactions-table .table-action {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+}
+@media (max-width: 600px) {
+  .transactions-table .transaction-row {
+    grid-template-areas: "description amount" "category category" "date actions";
+    gap: 8px 10px;
+    padding: 12px;
+  }
+  .transactions-table .transaction-amount {
+    padding: 5px 8px;
+    font-size: 14px;
+  }
+  .transactions-table .transaction-amount[data-compact="true"] {
+    font-size: 11px;
+  }
+}
+
 .assistant-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
@@ -2591,4 +2717,57 @@ body:has(dialog[open]) {
   .balance-history-chart {
     gap: 8px;
   }
+}
+.assistant-shell {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.assistant-shell .app-header { flex: 0 0 auto; }
+.assistant-shell .main-content {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+.assistant-route:not([hidden]), .assistant-page {
+  height: 100%;
+  min-height: 0;
+}
+.assistant-page { display: flex; flex-direction: column; gap: 16px; }
+.assistant-page .page-heading { flex: 0 0 auto; margin-bottom: 0; }
+.assistant-layout { flex: 1; min-height: 0; }
+.assistant-chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.assistant-history { flex: 1; min-height: 0; max-height: none; }
+.assistant-composer, .assistant-suggestions, .assistant-chat > .field-hint { flex: 0 0 auto; }
+.assistant-context-details { min-height: 0; max-height: 100%; overflow: auto; }
+.assistant-context-details > summary { display: none; }
+.assistant-suggestions { gap: 6px; }
+@media (max-width: 800px) {
+  .assistant-layout { display: flex; flex-direction: column; gap: 8px; }
+  .assistant-context-details { order: -1; flex: 0 0 auto; width: 100%; max-height: 30dvh; }
+  .assistant-context-details > summary { display: list-item; padding: 8px; cursor: pointer; font-size: 13px; }
+  .assistant-chat { flex: 1; width: 100%; padding: 10px; }
+  .assistant-shell .main-content { padding-top: 10px; padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .assistant-page { gap: 8px; }
+  .assistant-page h1 { font-size: 24px; }
+  .assistant-page .page-description, .assistant-page .page-icon { display: none; }
+  .assistant-page .page-heading { gap: 8px; }
+  .assistant-page .dashboard-periods { width: 100%; display: flex; gap: 8px; }
+  .assistant-page .period-label { display: none; }
+  .assistant-page .month-trigger, .assistant-page .all-time-button { min-height: 38px; }
+  .assistant-suggestions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 3px; }
+  .assistant-suggestions button { flex: 0 0 auto; max-width: 280px; white-space: nowrap; }
+  .assistant-chat > .field-hint { font-size: 10px; margin-block: 4px; }
+  .assistant-history { gap: 16px; padding-bottom: 12px; }
+}
+@media (max-width: 767px) {
+  .transactions-page .transactions-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .transactions-page .transactions-summary .financial-card { min-height: 80px; padding: 10px 8px; gap: 4px; }
+  .transactions-page .transactions-summary .financial-card-icon { display: none; }
+  .transactions-page .transactions-summary h2 { font-size: 11px; }
+  .transactions-page .transactions-summary .financial-value { font-size: clamp(13px, 3.8vw, 19px); }
+  .transactions-page .page-heading { gap: 12px; }
 }

@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { useBlocker, useBeforeUnload } from "react-router-dom";
 
 import { ApiError, errorMessage } from "../../../api/client";
 import type {
@@ -53,7 +54,7 @@ export function TransactionForm({
     setValue,
     setError,
     setFocus,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<TransactionInput>({
     resolver: zodResolver(transactionSchema(categories)),
     defaultValues: transaction
@@ -73,6 +74,15 @@ export function TransactionForm({
         }),
   });
   const type = watch("type");
+  const blocker = useBlocker(isDirty || isSubmitting);
+  useBeforeUnload((event) => {
+    if (isDirty || isSubmitting) { event.preventDefault(); event.returnValue = ""; }
+  });
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    if (!isSubmitting && window.confirm("Discard unsaved changes?")) blocker.proceed();
+    else blocker.reset();
+  }, [blocker, isSubmitting]);
   useEffect(() => {
     if (focusField && !isSubmitting) {
       setFocus(focusField);
@@ -122,7 +132,7 @@ export function TransactionForm({
   );
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate data-dirty={isDirty}>
       <fieldset disabled={isSubmitting} className="form-fields">
         <fieldset className="type-options">
           <legend className="sr-only">Type</legend>
@@ -258,7 +268,9 @@ export function TransactionForm({
           <button
             type="button"
             className="button button-secondary"
-            onClick={onCancel}
+            onClick={() => {
+              if (!isDirty || window.confirm("Discard unsaved changes?")) onCancel();
+            }}
           >
             Cancel
           </button>

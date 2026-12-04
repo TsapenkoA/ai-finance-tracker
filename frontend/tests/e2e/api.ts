@@ -82,7 +82,7 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
   const headers = {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
-    "access-control-allow-headers": "Content-Type",
+    "access-control-allow-headers": "Content-Type, Idempotency-Key",
   };
   let nextId = 1000;
   const reply = (route: Route, body: unknown, status = 200) =>

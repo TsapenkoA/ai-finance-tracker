@@ -18,6 +18,11 @@ export function Dialog({
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  function requestClose() {
+    if (!canClose) return;
+    if (!ref.current?.querySelector('form[data-dirty="true"]') ||
+        window.confirm("Discard unsaved changes?")) onClose();
+  }
 
   useEffect(() => {
     const dialog = ref.current!;
@@ -70,7 +75,7 @@ export function Dialog({
       }}
       onCancel={(event) => {
         event.preventDefault();
-        if (canClose) onClose();
+        requestClose();
       }}
     >
       <div className="dialog-heading">
@@ -82,7 +87,7 @@ export function Dialog({
           className="dialog-close"
           aria-label="Close dialog"
           disabled={!canClose}
-          onClick={onClose}
+          onClick={requestClose}
         >
           <Icon name="close" />
         </button>

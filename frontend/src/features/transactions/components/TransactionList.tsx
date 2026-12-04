@@ -6,6 +6,7 @@ import { formatShortDate } from "../../../lib/dates";
 interface TransactionListProps {
   transactions: Transaction[];
   canEdit: boolean;
+  busy?: boolean;
   onEdit: (transaction: Transaction) => void;
   onDelete: (transaction: Transaction) => void;
 }
@@ -13,6 +14,7 @@ interface TransactionListProps {
 export function TransactionList({
   transactions,
   canEdit,
+  busy = false,
   onEdit,
   onDelete,
 }: TransactionListProps) {
@@ -20,7 +22,7 @@ export function TransactionList({
     <div
       className="transactions-table-wrap"
       role="region"
-      aria-label="Scrollable transactions table"
+      aria-label="Transactions"
       tabIndex={0}
     >
       <table className="transactions-table">
@@ -95,6 +97,7 @@ export function TransactionList({
                   <button
                     type="button"
                     className="table-action table-action-delete"
+                    disabled={busy}
                     aria-label={`Delete ${transaction.description}`}
                     title="Delete"
                     onClick={() => onDelete(transaction)}

@@ -4,6 +4,8 @@ import { categoryIcons, Icon } from "../../../components/ui/Icon";
 import { formatUsd } from "../../../lib/currency";
 import { monthLabel } from "../../../lib/months";
 import { categoryColor } from "../../../lib/categoryColors";
+import { Link } from "react-router-dom";
+import { monthRange } from "../../../lib/months";
 
 export function SpendingAnalysis({ data }: { data: Dashboard }) {
   return (
@@ -41,7 +43,10 @@ export function SpendingAnalysis({ data }: { data: Dashboard }) {
             </div>
             {data.categories.map((item) => (
               <div className="spending-category" key={item.category}>
-                <span className="spending-name">
+                <Link className="spending-name" to={`/transactions?${new URLSearchParams({
+                  type: "expense", category: item.category,
+                  ...(data.month === "all" ? {} : monthRange(data.month)),
+                })}`} aria-label={`View ${item.category} transactions for ${monthLabel(data.month)}`}>
                   <span
                     className="spending-icon"
                     style={{ color: categoryColor(item.category) }}
@@ -49,7 +54,7 @@ export function SpendingAnalysis({ data }: { data: Dashboard }) {
                     <Icon name={categoryIcons[item.category] ?? "more"} />
                   </span>
                   {item.category}
-                </span>
+                </Link>
                 <strong>{formatUsd(item.amount)}</strong>
                 <span className="spending-share">{item.share_percent}%</span>
                 <div className="spending-track" aria-hidden="true">

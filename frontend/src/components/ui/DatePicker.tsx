@@ -63,7 +63,7 @@ export const DatePicker = forwardRef<HTMLButtonElement, DatePickerProps>(
           type="button"
           className="date-picker-trigger"
           disabled={disabled}
-          aria-label="Date"
+          aria-label={`Date: ${value ? formatShortDate(value) : "Choose date"}`}
           aria-expanded={open}
           aria-controls={open ? id : undefined}
           onClick={() => {

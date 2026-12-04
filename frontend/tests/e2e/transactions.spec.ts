@@ -44,7 +44,7 @@ test("creates, edits and deletes transactions with refreshed results", async ({
   await dialog.getByLabel("Amount (USD)").fill("24.50");
   await dialog.getByRole("combobox", { name: "Category", exact: true }).click();
   await dialog.getByRole("option", { name: "Transport", exact: true }).click();
-  await dialog.getByRole("button", { name: "Date", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Date:/ }).click();
   await dialog.getByLabel("Choose date", { exact: true }).fill("2026-10-01");
   await dialog.getByRole("button", { name: "Apply date", exact: true }).click();
   await dialog.getByLabel("Description").fill("Airport taxi");
@@ -433,7 +433,7 @@ test("editor shows an English date and closes with focus restored", async ({
   const edit = page.getByRole("button", { name: "Edit Coffee 1", exact: true });
   await edit.click();
   const dialog = page.getByRole("dialog");
-  const date = dialog.getByRole("button", { name: "Date", exact: true });
+  const date = dialog.getByRole("button", { name: /^Date:/ });
   await expect(date).toHaveText("Oct 01, 2026");
   await date.click();
   await page.keyboard.press("Escape");

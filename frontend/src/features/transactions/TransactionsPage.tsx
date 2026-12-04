@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useSessionState } from "../../lib/useSessionState";
+import { QueryStatus, useOnline } from "../../components/feedback/QueryStatus";
 
 import { errorMessage } from "../../api/client";
 import { parseTransaction } from "../../api/ai";
@@ -25,14 +27,20 @@ import {
   useTransactionMutations,
   useTransactions,
 } from "./hooks";
-import { emptyFilters } from "./schemas";
+import { emptyFilters, filterSchema } from "./schemas";
 
 export function TransactionsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [filters, setFilters] = useState({ ...emptyFilters });
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
-  const [sort, setSort] = useState<"asc" | "desc">("desc");
+  const [filters, setFilters] = useSessionState("fintrack-filters", { ...emptyFilters });
+  const [page, setPage] = useSessionState("fintrack-page", 1);
+  const [limit, setLimit] = useSessionState("fintrack-limit", 50);
+  const [sort, setSort] = useSessionState<"asc" | "desc">("fintrack-sort", "desc");
+  const online = useOnline();
+  useEffect(() => {
+    if (!searchParams.has("category")) return;
+    const parsed = filterSchema.safeParse({ ...emptyFilters, ...Object.fromEntries(searchParams) });
+    if (parsed.success) { setFilters(parsed.data); setPage(1); }
+  }, [searchParams, setFilters, setPage]);
   const [editor, setEditor] = useState<{ transaction?: Transaction } | null>(
     null,
   );
@@ -65,14 +73,15 @@ export function TransactionsPage() {
   const changeFilters = useCallback((next: Filters) => {
     setFilters(next);
     setPage(1);
-  }, []);
+  }, [setFilters, setPage]);
 
   useEffect(() => {
-    if (data && !transactions.isFetching && data.page !== page)
+    if (data && !transactions.isSearchPending && !transactions.isPlaceholderData && !transactions.isFetching && data.page !== page)
       setPage(data.page);
-  }, [data, transactions.isFetching, page]);
+  }, [data, transactions.isFetching, transactions.isPlaceholderData, transactions.isSearchPending, page, setPage]);
 
   function openEditor(transaction?: Transaction) {
+    if (aiPendingRef.current) return;
     setNotice("");
     save.reset();
     setEditor({ transaction });
@@ -137,7 +146,7 @@ export function TransactionsPage() {
             ref={addButton}
             type="button"
             className="button button-primary"
-            disabled={!categories.data}
+            disabled={!categories.data || aiPending}
             onClick={() => openEditor()}
           >
             <Icon name="plus" />
@@ -147,6 +156,7 @@ export function TransactionsPage() {
       </div>
       {notice && <Notice message={notice} onDismiss={() => setNotice("")} />}
       <TransactionSummary data={data} />
+      <QueryStatus updating={transactions.isFetching || transactions.isSearchPending} previous={transactions.isPlaceholderData || transactions.isSearchPending} />
       {categories.isError && (
         <ErrorState
           message={`Could not load categories. ${errorMessage(categories.error)}`}
@@ -179,7 +189,11 @@ export function TransactionsPage() {
             maxLength={500}
             disabled={aiPending}
             required
-            aria-describedby={aiMessage ? "ai-entry-message" : undefined}
+            aria-describedby={
+              aiMessage
+                ? "ai-entry-privacy ai-entry-message"
+                : "ai-entry-privacy"
+            }
           />
           <button
             type="submit"
@@ -199,6 +213,9 @@ export function TransactionsPage() {
             {aiMessage}
           </p>
         )}
+        <p id="ai-entry-privacy" className="field-hint">
+          Text is sent to Google Gemini. Review the draft before saving.
+        </p>
       </form>
       <TransactionFilters
         categories={categories.data}
@@ -210,20 +227,21 @@ export function TransactionsPage() {
           setPage(1);
         }}
       />
-      {transactions.isPending && (
+      {transactions.isPending && online && (
         <LoadingState message="Loading transactions…" />
       )}
       {transactions.isError && (
         <ErrorState
           message={`Could not load transactions. ${errorMessage(transactions.error)}`}
-          pending={transactions.isFetching}
+          pending={transactions.isFetching || transactions.isSearchPending}
           onRetry={() => void transactions.refetch()}
         />
       )}
       {data && data.items.length > 0 && (
         <TransactionList
           transactions={data.items}
-          canEdit={!!categories.data}
+          canEdit={!!categories.data && !aiPending}
+          busy={aiPending}
           onEdit={openEditor}
           onDelete={(transaction) => {
             setNotice("");
@@ -245,7 +263,7 @@ export function TransactionsPage() {
       {data && (
         <TransactionPagination
           data={data}
-          pending={transactions.isFetching}
+          pending={transactions.isFetching || transactions.isSearchPending}
           onPage={setPage}
           onLimit={(value) => {
             setLimit(value);
@@ -278,7 +296,7 @@ export function TransactionsPage() {
           fallbackFocus={addButton}
         />
       )}
-      {aiDraft && categories.data && (
+      {aiDraft && categories.data && !editor && !deleting && (
         <Dialog
           title="Review AI transaction"
           canClose={!confirm.isPending}
