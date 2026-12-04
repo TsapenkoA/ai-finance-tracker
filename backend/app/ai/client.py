@@ -1,4 +1,5 @@
 from datetime import date
+import logging
 from typing import TypeVar
 
 import httpx
@@ -11,6 +12,7 @@ from app.core.config import Settings
 
 UNAVAILABLE = "AI is unavailable right now. You can still add transactions manually."
 Model = TypeVar("Model", bound=BaseModel)
+logger = logging.getLogger(__name__)
 
 
 def unavailable() -> ApiError:
@@ -30,6 +32,7 @@ class GeminiClient:
     def generate(self, instruction: str, text: str, schema: type[Model]) -> Model:
         key = self.settings.gemini_api_key.get_secret_value()
         if not key or not self.settings.gemini_model:
+            logger.warning("gemini_failure reason=not_configured schema=%s", schema.__name__)
             raise unavailable()
         try:
             with httpx.Client(
@@ -52,6 +55,7 @@ class GeminiClient:
                 response.raise_for_status()
             candidate = response.json()["candidates"][0]
             if candidate.get("finishReason") != "STOP":
+                logger.warning("gemini_failure reason=incomplete_response schema=%s", schema.__name__)
                 raise unavailable()
             output = "".join(
                 part["text"]
@@ -67,5 +71,11 @@ class GeminiClient:
             TypeError,
             AttributeError,
             ValidationError,
-        ):
+        ) as error:
+            logger.warning(
+                "gemini_failure reason=%s http_status=%s schema=%s",
+                type(error).__name__,
+                error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None,
+                schema.__name__,
+            )
             raise unavailable() from None

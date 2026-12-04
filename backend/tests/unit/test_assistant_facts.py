@@ -71,7 +71,13 @@ def test_swapped_month_amounts_and_missing_facts_are_rejected():
 )
 def test_unsafe_localized_templates_cannot_format_untrusted_fields(template):
     templates = LocalizedTemplates.model_validate(ENGLISH | {"balance": template})
-    assert checked_templates(templates, "fr") == local_templates("en")
+    assert checked_templates(templates, "fr") == local_templates("fr")
+
+
+def test_wrong_conclusion_with_correct_numbers_is_rejected():
+    original = "Expenses were $1,350.50 in October 2026, compared with $1,200.00 in September 2026, a change of $150.50 (12.5%)."
+    answer = ModelAnswer(sentences=[{"fact_id": "comparison", "text": original.replace("a change", "a decrease")}])
+    assert checked_answer(answer, [Fact(id="comparison", text=original)]) is None
 
 
 @pytest.mark.parametrize(

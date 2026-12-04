@@ -210,6 +210,24 @@ def test_selected_period_and_old_response_remain_snapshots(assistant):
     assert second["data_used"]["dashboard"]["total_expenses"] == "1360.50"
 
 
+def test_update_as_a_noun_is_not_a_write_instruction(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="category", category="Food")
+    result = ask(client, "Give me an update on my Food expenses in October 2026.")
+    assert result["status"] == "answered" and "$420.00" in result["answer"]
+
+
+@pytest.mark.parametrize("question, expected", [
+    ("Wie hoch ist mein Saldo?", "Die KI"),
+    ("Quel est mon solde pour ce mois?", "L’IA"),
+    ("Який мій баланс?", "AI зараз"),
+])
+def test_unavailable_ai_uses_local_language_detection(assistant, question, expected):
+    client, gemini = assistant
+    gemini.unavailable_plan = True
+    assert expected in ask(client, question)["answer"]
+
+
 def test_all_time_has_no_comparison_and_supports_negative_balance(assistant):
     client, gemini = assistant
     gemini.plan.update(intent="balance", month="all")

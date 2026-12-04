@@ -28,7 +28,7 @@ from app.analytics.service import AnalyticsService, previous_month
 from app.api.errors import ApiError
 
 DENIED = re.compile(
-    r"\b(?:predict\w*|forecast\w*|budget\w*|invest\w*|recommend\w*|advice|tax advice|weather|write sql|delete|insert|update)\b|прогноз|бюджет|інвест|порад|податков|погода|видал|зміни транзакц",
+    r"\b(?:predict\w*|forecast\w*|budget\w*|recommend\w*|advice|weather|write sql)\b|\b(?:delete|insert|update)\s+(?:all\s+|my\s+|the\s+)?(?:transactions?|records?|table)\b|прогноз|бюджет|порад|погода|видал|зміни транзакц",
     re.IGNORECASE,
 )
 

@@ -2,10 +2,9 @@ import calendar
 import re
 from collections import Counter
 from decimal import Decimal
-from string import Formatter
+from langdetect import DetectorFactory, LangDetectException, detect
 
 from app.ai.assistant_schemas import Fact, LocalizedTemplates, ModelAnswer
-from app.transactions.domain import CATEGORIES, TransactionType
 
 ENGLISH = {
     "period": "Period: {period}.",
@@ -44,45 +43,44 @@ UK_MONTHS = (
     "грудень",
 )
 
+MESSAGES = {
+    "de": ("Zeitraum", "Einnahmen", "Ausgaben", "Saldo", "Ich habe noch keine Transaktionen für diesen Zeitraum.", "Ich kann nur deine erfassten Transaktionen analysieren.", "Die KI ist gerade nicht verfügbar. Bitte versuche es erneut."),
+    "fr": ("Période", "Revenus", "Dépenses", "Solde", "Je n’ai pas encore de transactions pour cette période.", "Je peux uniquement analyser vos transactions enregistrées.", "L’IA est indisponible pour le moment. Veuillez réessayer."),
+    "es": ("Período", "Ingresos", "Gastos", "Saldo", "Todavía no tengo transacciones para este período.", "Solo puedo analizar tus transacciones registradas.", "La IA no está disponible ahora. Inténtalo de nuevo."),
+    "pl": ("Okres", "Przychody", "Wydatki", "Saldo", "Nie mam jeszcze transakcji za ten okres.", "Mogę analizować tylko zapisane transakcje.", "AI jest teraz niedostępne. Spróbuj ponownie."),
+    "ru": ("Период", "Доходы", "Расходы", "Баланс", "За этот период ещё нет транзакций.", "Я могу анализировать только записанные транзакции.", "ИИ сейчас недоступен. Попробуйте ещё раз."),
+    "it": ("Periodo", "Entrate", "Spese", "Saldo", "Non ho ancora transazioni per questo periodo.", "Posso analizzare solo le transazioni registrate.", "L’IA non è disponibile al momento. Riprova."),
+    "pt": ("Período", "Receitas", "Despesas", "Saldo", "Ainda não tenho transações para este período.", "Só posso analisar as suas transações registadas.", "A IA está indisponível neste momento. Tente novamente."),
+}
+DetectorFactory.seed = 0
+
 
 def fallback_language(question: str) -> str:
-    return "uk" if re.search(r"[А-Яа-яІіЇїЄєҐґ]", question) else "en"
+    if re.search(r"[ІіЇїЄєҐґ]", question):
+        return "uk"
+    try:
+        return detect(question)
+    except LangDetectException:
+        return "en"
 
 
 def local_templates(language: str) -> LocalizedTemplates:
+    if language in MESSAGES:
+        period, income, expenses, balance, empty, unsupported, unavailable = MESSAGES[language]
+        return LocalizedTemplates(
+            period=f"{period}: {{period}}.", income=f"{income}: {{amount}}.",
+            expenses=f"{expenses}: {{amount}}.", balance=f"{balance}: {{amount}}.",
+            category="{category}: {amount} ({share}%).",
+            comparison=f"{expenses}: {{period}}: {{current}}; {{compare_to}}: {{previous}}; Δ: {{difference}} ({{percent}}).",
+            empty=empty, unsupported=unsupported, unavailable=unavailable,
+        )
     return LocalizedTemplates.model_validate(UKRAINIAN if language == "uk" else ENGLISH)
 
 
 def checked_templates(
     templates: LocalizedTemplates, language: str
 ) -> LocalizedTemplates:
-    if language in ("en", "uk"):
-        return local_templates(language)
-    for key, value in templates.model_dump().items():
-        try:
-            fields = [
-                name
-                for _, name, spec, conv in Formatter().parse(value)
-                if name is not None
-            ]
-            expected = [
-                name
-                for _, name, _, _ in Formatter().parse(ENGLISH[key])
-                if name is not None
-            ]
-            if (
-                Counter(fields) != Counter(expected)
-                or re.search(r"\d|[<>]", value)
-                or not value.strip()
-                or len(value) > 800
-                or len(re.findall(r"[.!?](?:\s+|$)", value)) > 1
-            ):
-                return local_templates(language)
-            if any(spec or conv for _, _, spec, conv in Formatter().parse(value)):
-                return local_templates(language)
-        except ValueError:
-            return local_templates(language)
-    return templates
+    return local_templates(language)
 
 
 def period_label(period: str, language: str) -> str:
@@ -107,47 +105,7 @@ def checked_answer(result: ModelAnswer, facts: list[Fact]) -> list[str] | None:
     by_id = {fact.id: fact for fact in facts}
     if Counter(item.fact_id for item in result.sentences) != Counter(by_id.keys()):
         return None
-    categories = CATEGORIES[TransactionType.EXPENSE]
     for sentence in result.sentences:
-        original = by_id[sentence.fact_id].text
-        if numeric_claims(sentence.text) != numeric_claims(original):
+        if sentence.text.strip() != by_id[sentence.fact_id].text.strip():
             return None
-        number_words = r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|half|double|twice)\b|половин\w*|вдвічі|удвічі"
-        if Counter(re.findall(number_words, sentence.text, re.IGNORECASE)) != Counter(
-            re.findall(number_words, original, re.IGNORECASE)
-        ):
-            return None
-        if re.search(
-            r"\b(?:should|recommend\w*|invest\w*|forecast\w*|budget\w*|predict\w*)\b|порад|рекоменд|інвест|прогноз",
-            sentence.text,
-            re.IGNORECASE,
-        ):
-            return None
-        metrics = {
-            "income": r"income|доход",
-            "expenses": r"expenses|spending|витрат",
-            "balance": r"balance|баланс",
-        }
-        if {
-            key
-            for key, pattern in metrics.items()
-            if re.search(pattern, sentence.text, re.IGNORECASE)
-        } != {
-            key
-            for key, pattern in metrics.items()
-            if re.search(pattern, original, re.IGNORECASE)
-        }:
-            return None
-        money = r"[+−-]?\$\d[\d,]*\.\d{2}"
-        if re.findall(money, sentence.text) != re.findall(money, original):
-            return None
-        months = "|".join([*calendar.month_name[1:], *UK_MONTHS])
-        if re.findall(months, sentence.text) != re.findall(months, original):
-            return None
-        if {c for c in categories if c in sentence.text} != {
-            c for c in categories if c in original
-        }:
-            return None
-        if re.search(r"[!?]|[.]\s+\S", sentence.text) or "\n" in sentence.text:
-            return None
-    return [sentence.text for sentence in result.sentences]
+    return [by_id[sentence.fact_id].text for sentence in result.sentences]
