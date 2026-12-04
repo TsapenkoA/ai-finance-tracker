@@ -1,4 +1,4 @@
-import { apiRequest } from "./client";
+import { apiRequest, createOnce } from "./client";
 import type {
   Categories,
   Transaction,
@@ -29,10 +29,7 @@ export function getTransactions(
 }
 
 export function createTransaction(data: TransactionInput) {
-  return apiRequest<Transaction>("/transactions", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return createOnce<Transaction>("/transactions", data);
 }
 
 export function updateTransaction(id: string, data: TransactionInput) {

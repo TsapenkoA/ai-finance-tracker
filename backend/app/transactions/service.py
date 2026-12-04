@@ -1,6 +1,9 @@
 from dataclasses import asdict
 from uuid import UUID
+from hashlib import sha256
+import json
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
@@ -10,12 +13,13 @@ from app.transactions.domain import (
     TransactionData,
     TransactionSource,
 )
-from app.transactions.model import Transaction
+from app.transactions.model import Transaction, TransactionCreation
 from app.transactions.repository import TransactionRepository
 from app.transactions.schemas import (
     TransactionCreate,
     TransactionListQuery,
     TransactionUpdate,
+    TransactionResponse,
 )
 
 
@@ -45,11 +49,30 @@ class TransactionService:
         self,
         data: TransactionCreate,
         source: TransactionSource = TransactionSource.MANUAL,
-    ) -> Transaction:
+        request_id: UUID | None = None,
+    ) -> Transaction | TransactionResponse:
         values = TransactionData(**data.model_dump(), source=source)
+        fingerprint = sha256(
+            json.dumps({**data.model_dump(mode="json"), "source": source}, sort_keys=True).encode()
+        ).hexdigest()
         with self.session.begin():
+            if request_id:
+                self.session.execute(
+                    text("SELECT pg_advisory_xact_lock(:key)"),
+                    {"key": request_id.int & ((1 << 63) - 1)},
+                )
+                previous = self.session.get(TransactionCreation, request_id)
+                if previous:
+                    if previous.fingerprint != fingerprint:
+                        raise ApiError("idempotency_conflict", "This request was already used for a different transaction.", status_code=409)
+                    return TransactionResponse.model_validate(previous.response)
             transaction = Transaction(**asdict(values))
             self.repository.add(transaction)
+            if request_id:
+                self.session.add(TransactionCreation(
+                    id=request_id, fingerprint=fingerprint,
+                    response=TransactionResponse.model_validate(transaction).model_dump(mode="json"),
+                ))
         return transaction
 
     def update(self, transaction_id: UUID, data: TransactionUpdate) -> Transaction:

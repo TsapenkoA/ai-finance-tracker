@@ -1,4 +1,4 @@
-import { apiRequest } from "./client";
+import { apiRequest, createOnce } from "./client";
 import type { Transaction, TransactionInput } from "./types";
 import type { Comparison, Dashboard } from "./analytics";
 
@@ -56,8 +56,5 @@ export function parseTransaction(text: string) {
 }
 
 export function confirmTransaction(data: TransactionInput) {
-  return apiRequest<Transaction>("/ai/confirm", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return createOnce<Transaction>("/ai/confirm", data);
 }

@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_session
@@ -45,8 +45,9 @@ def list_transactions(
     response_model=TransactionResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_transaction(data: TransactionCreate, response: Response, service: Service):
-    transaction = service.create(data)
+def create_transaction(data: TransactionCreate, response: Response, service: Service,
+                       idempotency_key: Annotated[UUID | None, Header()] = None):
+    transaction = service.create(data, request_id=idempotency_key)
     response.headers["Location"] = f"/api/v1/transactions/{transaction.id}"
     return transaction
 

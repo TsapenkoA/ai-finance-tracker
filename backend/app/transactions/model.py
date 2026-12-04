@@ -4,8 +4,17 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import CheckConstraint, DateTime, Index, Numeric, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db.base import Base
+
+
+class TransactionCreation(Base):
+    __tablename__ = "transaction_creations"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    response: Mapped[dict] = mapped_column(JSONB)
 
 
 class Transaction(Base):
