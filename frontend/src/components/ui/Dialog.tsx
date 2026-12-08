@@ -4,6 +4,7 @@ import { Icon } from "./Icon";
 
 interface DialogProps extends PropsWithChildren {
   title: string;
+  className?: string;
   canClose: boolean;
   onClose: () => void;
   fallbackFocus: RefObject<HTMLElement | null>;
@@ -11,6 +12,7 @@ interface DialogProps extends PropsWithChildren {
 
 export function Dialog({
   title,
+  className,
   canClose,
   onClose,
   fallbackFocus,
@@ -20,8 +22,11 @@ export function Dialog({
   const titleId = useId();
   function requestClose() {
     if (!canClose) return;
-    if (!ref.current?.querySelector('form[data-dirty="true"]') ||
-        window.confirm("Discard unsaved changes?")) onClose();
+    if (
+      !ref.current?.querySelector('form[data-dirty="true"]') ||
+      window.confirm("Discard unsaved changes?")
+    )
+      onClose();
   }
 
   useEffect(() => {
@@ -45,7 +50,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={["dialog", className].filter(Boolean).join(" ")}
       tabIndex={-1}
       aria-labelledby={titleId}
       onKeyDown={(event) => {

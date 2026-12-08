@@ -29,5 +29,8 @@ export function monthRange(month: string) {
   const [year, number] = month.split("-").map(Number);
   const end = new Date(0);
   end.setFullYear(year, number, 0);
-  return { date_from: `${month}-01`, date_to: `${month}-${String(end.getDate()).padStart(2, "0")}` };
+  return {
+    date_from: `${month}-01`,
+    date_to: `${month}-${String(end.getDate()).padStart(2, "0")}`,
+  };
 }

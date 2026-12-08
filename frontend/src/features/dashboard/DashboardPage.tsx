@@ -1,3 +1,4 @@
+import { PageHeader } from "../../components/layout/PageHeader";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSessionState } from "../../lib/useSessionState";
 import { QueryStatus, useOnline } from "../../components/feedback/QueryStatus";
@@ -10,7 +11,7 @@ import { BalanceHistoryChart } from "../../components/charts/BalanceHistoryChart
 import { EmptyState } from "../../components/feedback/EmptyState";
 import { ErrorState } from "../../components/feedback/ErrorState";
 import { LoadingState } from "../../components/feedback/LoadingState";
-import { FinancialCard } from "../../components/ui/FinancialCard";
+import { FinancialSummaryCard } from "../../components/ui/FinancialSummaryCard";
 import { Icon } from "../../components/ui/Icon";
 import { MonthPicker } from "../../components/ui/MonthPicker";
 import { formatUsd } from "../../lib/currency";
@@ -20,9 +21,18 @@ import { MonthlyComparison } from "./components/MonthlyComparison";
 import { SpendingAnalysis } from "./components/SpendingAnalysis";
 
 export function DashboardPage() {
-  const [month, setMonth] = useSessionState("fintrack-dashboard-month", today().slice(0, 7));
-  const [compareTo, setCompareTo] = useSessionState("fintrack-dashboard-compare", previousMonth(month));
-  const [allTime, setAllTime] = useSessionState("fintrack-dashboard-all", false);
+  const [month, setMonth] = useSessionState(
+    "fintrack-dashboard-month",
+    today().slice(0, 7),
+  );
+  const [compareTo, setCompareTo] = useSessionState(
+    "fintrack-dashboard-compare",
+    previousMonth(month),
+  );
+  const [allTime, setAllTime] = useSessionState(
+    "fintrack-dashboard-all",
+    false,
+  );
   const online = useOnline();
   const period = allTime ? "all" : month;
   const dashboard = useQuery({
@@ -37,7 +47,11 @@ export function DashboardPage() {
     enabled: customComparison,
   });
   const data = dashboard.data;
-  const compared = customComparison ? comparison.data : data?.month === period ? data?.comparison : undefined;
+  const compared = customComparison
+    ? comparison.data
+    : data?.month === period
+      ? data?.comparison
+      : undefined;
   const needsBaseContext =
     !allTime && !!data?.total_transactions && compared?.previous === "0.00";
   const baseContext = useQuery({
@@ -64,13 +78,10 @@ export function DashboardPage() {
 
   return (
     <section className="dashboard-page">
-      <div className="page-heading">
-        <div>
-          <h1>Dashboard</h1>
-          <p className="page-description">
-            Your financial overview and spending analysis.
-          </p>
-        </div>
+      <PageHeader
+        title="Dashboard"
+        description="Your financial overview and spending analysis."
+      >
         <div className="dashboard-periods">
           <MonthPicker
             label="Selected month"
@@ -98,8 +109,11 @@ export function DashboardPage() {
             All time
           </button>
         </div>
-      </div>
-      <QueryStatus updating={dashboard.isFetching} previous={dashboard.isPlaceholderData} />
+      </PageHeader>
+      <QueryStatus
+        updating={dashboard.isFetching}
+        previous={dashboard.isPlaceholderData}
+      />
       {dashboard.isPending && online && (
         <LoadingState message="Loading your financial overview…" />
       )}
@@ -113,7 +127,7 @@ export function DashboardPage() {
       {data && (
         <>
           <div className="dashboard-totals">
-            <FinancialCard
+            <FinancialSummaryCard
               label="Balance"
               value={formatUsd(data.balance)}
               icon="wallet"
@@ -121,14 +135,14 @@ export function DashboardPage() {
               negative={data.balance.startsWith("-")}
             >
               <BalanceChart points={data.balance_series} />
-            </FinancialCard>
-            <FinancialCard
+            </FinancialSummaryCard>
+            <FinancialSummaryCard
               label="Total income"
               value={formatUsd(data.total_income)}
               icon="income"
               tone="income"
             />
-            <FinancialCard
+            <FinancialSummaryCard
               label="Total expenses"
               value={formatUsd(data.total_expenses)}
               icon="expense"
@@ -175,33 +189,35 @@ export function DashboardPage() {
                 }}
               />
             )}
-            {allTime && data.month === "all" && data.balance_series.length > 0 && (
-              <section
-                className="dashboard-panel balance-history-panel"
-                aria-labelledby="balance-history-title"
-              >
-                <div className="panel-heading">
-                  <div>
-                    <h2 id="balance-history-title">Balance over time</h2>
-                    <p>
-                      Cumulative income minus expenses across all recorded
-                      dates.
-                    </p>
+            {allTime &&
+              data.month === "all" &&
+              data.balance_series.length > 0 && (
+                <section
+                  className="dashboard-panel balance-history-panel"
+                  aria-labelledby="balance-history-title"
+                >
+                  <div className="panel-heading">
+                    <div>
+                      <h2 id="balance-history-title">Balance over time</h2>
+                      <p>
+                        Cumulative income minus expenses across all recorded
+                        dates.
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <BalanceHistoryChart points={data.balance_series} />
-                <div className="balance-history-total">
-                  <span>Balance across all recorded dates</span>
-                  <strong
-                    className={
-                      data.balance.startsWith("-") ? "change-increase" : ""
-                    }
-                  >
-                    {formatUsd(data.balance)}
-                  </strong>
-                </div>
-              </section>
-            )}
+                  <BalanceHistoryChart points={data.balance_series} />
+                  <div className="balance-history-total">
+                    <span>Balance across all recorded dates</span>
+                    <strong
+                      className={
+                        data.balance.startsWith("-") ? "change-increase" : ""
+                      }
+                    >
+                      {formatUsd(data.balance)}
+                    </strong>
+                  </div>
+                </section>
+              )}
           </div>
         </>
       )}

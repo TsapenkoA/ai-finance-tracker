@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import type { CategorySpending } from "../../api/analytics";
 import { formatUsd } from "../../lib/currency";
 import { categoryColor } from "../../lib/categoryColors";
@@ -11,7 +13,15 @@ export function SpendingChart({
   let offset = 0;
   const amount = formatUsd(total);
   return (
-    <div className="spending-donut">
+    <div
+      className="spending-donut"
+      data-compact={amount.length > 13}
+      style={
+        {
+          "--donut-value-width": `${100 / Math.max(9, amount.length)}cqi`,
+        } as CSSProperties
+      }
+    >
       <svg
         viewBox="0 0 200 200"
         role="img"
@@ -52,13 +62,7 @@ export function SpendingChart({
         })}
       </svg>
       <div>
-        <strong
-          style={{
-            fontSize: `clamp(11px, ${100 / Math.max(9, amount.length)}cqi, 24px)`,
-          }}
-        >
-          {amount}
-        </strong>
+        <strong>{amount}</strong>
         <span>Total expenses</span>
       </div>
     </div>

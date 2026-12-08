@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { Fragment } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
 
-interface FinancialCardProps {
+interface FinancialSummaryCardProps {
   label: string;
   value: string;
   icon: IconName;
@@ -12,17 +13,22 @@ interface FinancialCardProps {
   children?: ReactNode;
 }
 
-export function FinancialCard({
+export function FinancialSummaryCard({
   label,
   value,
   icon,
   tone = "neutral",
   negative = false,
   children,
-}: FinancialCardProps) {
+}: FinancialSummaryCardProps) {
   return (
     <article
       className={`financial-card financial-card-${tone}${tone === "balance" ? " balance-card" : ""}${negative ? " is-negative" : ""}`}
+      style={
+        {
+          "--financial-value-fit": `${180 / Math.max(1, value.length)}cqi`,
+        } as CSSProperties
+      }
       aria-label={label}
     >
       <div className="financial-card-content">
@@ -31,7 +37,16 @@ export function FinancialCard({
         </span>
         <div className="financial-card-text">
           <h2>{label}</h2>
-          <strong className="financial-value">{value}</strong>
+          <strong className="financial-value" data-compact={value.length > 13}>
+            {value.length > 13
+              ? value.split(/(?<=,)/).map((part, index) => (
+                  <Fragment key={index}>
+                    {index > 0 && <wbr />}
+                    {part}
+                  </Fragment>
+                ))
+              : value}
+          </strong>
         </div>
       </div>
       {children}

@@ -61,7 +61,10 @@ export function MonthPicker({
         }}
       >
         <Icon name="calendar" />
-        <span>{monthLabel(value)}</span>
+        <span className="month-label-full">{monthLabel(value)}</span>
+        <span className="month-label-short" aria-hidden="true">
+          {monthLabel(value).replace(/^(\w{3})\w*/, "$1")}
+        </span>
         <Icon name="down" />
       </button>
       {open && (

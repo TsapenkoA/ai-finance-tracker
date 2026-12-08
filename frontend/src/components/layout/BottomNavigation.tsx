@@ -2,7 +2,7 @@ import { NavLink } from "react-router-dom";
 
 import { Icon } from "../ui/Icon";
 
-export function Navigation() {
+export function BottomNavigation() {
   return (
     <nav className="navigation" aria-label="Main navigation">
       <NavLink to="/" end>

@@ -1,5 +1,5 @@
 import type { TransactionPage } from "../../../api/types";
-import { FinancialCard } from "../../../components/ui/FinancialCard";
+import { FinancialSummaryCard } from "../../../components/ui/FinancialSummaryCard";
 import type { IconName } from "../../../components/ui/Icon";
 import { formatUsd } from "../../../lib/currency";
 
@@ -32,7 +32,7 @@ export function TransactionSummary({ data }: { data?: TransactionPage }) {
   return (
     <div className="transactions-summary" aria-label="Transaction totals">
       {cards.map((card) => (
-        <FinancialCard
+        <FinancialSummaryCard
           key={card.label}
           label={card.label}
           value={card.value}

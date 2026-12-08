@@ -13,14 +13,22 @@ export function useOnline() {
   return useSyncExternalStore(subscribe, () => navigator.onLine);
 }
 
-export function QueryStatus({ updating, previous }: { updating?: boolean; previous?: boolean }) {
+export function QueryStatus({
+  updating,
+  previous,
+}: {
+  updating?: boolean;
+  previous?: boolean;
+}) {
   const online = useOnline();
   if (online && !updating) return null;
-  return <p className="query-status" role="status">
-    {!online
-      ? "You’re offline. Results will refresh when the connection returns."
-      : previous
-        ? "Updating results… Previous results are shown until the new selection loads."
-        : "Refreshing results…"}
-  </p>;
+  return (
+    <p className="query-status" role="status">
+      {!online
+        ? "You’re offline. Results will refresh when the connection returns."
+        : previous
+          ? "Updating results… Previous results are shown until the new selection loads."
+          : "Refreshing results…"}
+    </p>
+  );
 }

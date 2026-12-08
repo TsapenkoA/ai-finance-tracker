@@ -10,7 +10,10 @@ import { categoryColor } from "../../lib/categoryColors";
 export function AssistantVisual({ response }: { response: AssistantResponse }) {
   const { dashboard, comparison, intent, category } = response.data_used;
   if (!dashboard || response.status !== "answered") return null;
-  if (comparison)
+  if (
+    comparison &&
+    (Number(comparison.current) > 0 || Number(comparison.previous) > 0)
+  )
     return (
       <div className="assistant-comparison">
         <ComparisonChart data={comparison} />
@@ -39,6 +42,21 @@ export function AssistantVisual({ response }: { response: AssistantResponse }) {
               </div>
             ))}
         </dl>
+      </div>
+    );
+  if (
+    intent === "summary" &&
+    Number(dashboard.total_expenses) > 0 &&
+    dashboard.categories.some((item) => Number(item.amount) > 0)
+  )
+    return (
+      <div className="assistant-summary-chart">
+        <SpendingChart
+          categories={dashboard.categories.filter(
+            (item) => Number(item.amount) > 0,
+          )}
+          total={dashboard.total_expenses}
+        />
       </div>
     );
   if (intent !== "largest" && intent !== "category") return null;
@@ -189,6 +207,36 @@ export function AssistantContext({
               categories={data.categories}
               total={data.total_expenses}
             />
+            <div className="assistant-context-breakdown">
+              <div className="category-head" aria-hidden="true">
+                <span>Category</span>
+                <span>Amount</span>
+                <span>Share</span>
+              </div>
+              {data.categories.map((item) => (
+                <div className="spending-category" key={item.category}>
+                  <span className="spending-name">
+                    <span
+                      className="spending-icon"
+                      style={{ color: categoryColor(item.category) }}
+                    >
+                      <Icon name={categoryIcons[item.category] ?? "more"} />
+                    </span>
+                    {item.category}
+                  </span>
+                  <strong>{formatUsd(item.amount)}</strong>
+                  <span className="spending-share">{item.share_percent}%</span>
+                  <div className="spending-track" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${item.share_percent}%`,
+                        background: categoryColor(item.category),
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
             <ul className="assistant-legend">
               {data.categories.map((item) => (
                 <li key={item.category}>

@@ -1,3 +1,4 @@
+import { PageHeader } from "../../components/layout/PageHeader";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,6 +9,7 @@ import { errorMessage } from "../../api/client";
 import { ErrorState } from "../../components/feedback/ErrorState";
 import { LoadingState } from "../../components/feedback/LoadingState";
 import { Icon } from "../../components/ui/Icon";
+import { Dialog } from "../../components/ui/Dialog";
 import { MonthPicker } from "../../components/ui/MonthPicker";
 import { today } from "../../lib/dates";
 import { monthLabel } from "../../lib/months";
@@ -56,13 +58,48 @@ function restoreTurns(): Turn[] {
 }
 
 export function AssistantPage({ active = true }: { active?: boolean }) {
-  const [month, setMonth] = useSessionState("fintrack-assistant-period", today().slice(0, 7));
-  const [allTime, setAllTime] = useSessionState("fintrack-assistant-all", false);
+  const [month, setMonth] = useSessionState(
+    "fintrack-assistant-period",
+    today().slice(0, 7),
+  );
+  const [allTime, setAllTime] = useSessionState(
+    "fintrack-assistant-all",
+    false,
+  );
   const online = useOnline();
-  const [contextOpen, setContextOpen] = useState(() => !window.matchMedia("(max-width: 800px)").matches);
+  const [mobile, setMobile] = useState(
+    () => window.matchMedia("(max-width: 767px)").matches,
+  );
+  const [sheet, setSheet] = useState<"context" | "suggestions" | null>(null);
+  const contextButton = useRef<HTMLButtonElement>(null);
+  const suggestionsButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => {
+      setMobile(media.matches);
+      setSheet(null);
+    };
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    if (!active) setSheet(null);
+  }, [active]);
+  const [contextOpen, setContextOpen] = useState(
+    () => !window.matchMedia("(max-width: 800px)").matches,
+  );
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const update = () => setContextOpen(!media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(
+    () => !window.matchMedia("(max-width: 767px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setSuggestionsOpen(!media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
@@ -77,11 +114,19 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
   const sending = useRef(false);
   const nextId = useRef(Math.max(0, ...turns.map((turn) => turn.id)));
   const history = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  useEffect(() => {
+    if (mobile && !question) {
+      document
+        .getElementById("assistant-question")
+        ?.style.removeProperty("height");
+    }
+  }, [mobile, question]);
   useEffect(() => {
     try {
       sessionStorage.setItem(sessionKey, JSON.stringify(turns));
     } catch {}
-    if (active && history.current)
+    if (active && followLatest.current && history.current)
       history.current.scrollTop = history.current.scrollHeight;
   }, [turns, active]);
   const selectedAnswer = turns.find((turn) => turn.id === selected)?.response;
@@ -97,6 +142,7 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
 
   async function send(text: string, retry?: Turn) {
     if (!text.trim() || sending.current || !online) return;
+    followLatest.current = true;
     const turn = retry ?? {
       id: ++nextId.current,
       question: text.trim(),
@@ -146,40 +192,133 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
     }
   }
 
+  const suggestionButtons = (
+    <div className="assistant-suggestions" aria-label="Suggested questions">
+      {suggestions.map((text, index) => (
+        <button
+          key={text}
+          type="button"
+          disabled={pending !== null || !online}
+          onClick={() => {
+            if (mobile) setSheet(null);
+            void send(text);
+          }}
+        >
+          <Icon
+            name={
+              index === 0
+                ? "assistant"
+                : index === 1
+                  ? "chart"
+                  : index === 2
+                    ? "coffee"
+                    : "description"
+            }
+          />
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+  const contextContent = (
+    <aside className="assistant-sidebar" aria-label="Financial context">
+      <QueryStatus
+        updating={!selectedAnswer && dashboard.isFetching}
+        previous={dashboard.isPlaceholderData}
+      />
+      {context ? (
+        <AssistantContext data={context} snapshot={!!selectedAnswer} />
+      ) : selectedAnswer ? (
+        <section className="assistant-context-card">
+          <h2>Context</h2>
+          <p>No transaction data was used for this answer.</p>
+        </section>
+      ) : dashboard.isError ? (
+        <ErrorState
+          message={errorMessage(dashboard.error)}
+          pending={dashboard.isFetching}
+          onRetry={() => void dashboard.refetch()}
+        />
+      ) : (
+        <LoadingState message="Loading financial context…" />
+      )}
+    </aside>
+  );
+
   if (!active) return null;
 
   return (
     <section className="assistant-page">
-      <div className="page-heading">
-        <div className="page-title-with-icon">
-          <span className="page-icon">
-            <Icon name="assistant" />
-          </span>
-          <div>
-            <h1>Finance Assistant</h1>
-            <p className="page-description">
-              Ask questions about your income, expenses and spending habits.
-            </p>
-          </div>
+      <PageHeader
+        title="Assistant"
+        description="Ask questions about your income, expenses and spending habits."
+        icon="assistant"
+      >
+        <div className="dashboard-periods">
+          <MonthPicker
+            label="Period for new questions"
+            value={month}
+            disabled={allTime}
+            onChange={(value) => {
+              setMonth(value);
+              setSelected(null);
+            }}
+          />
+          <button
+            type="button"
+            className="button button-secondary all-time-button"
+            aria-pressed={allTime}
+            onClick={() => {
+              setAllTime(!allTime);
+              setSelected(null);
+            }}
+          >
+            <Icon name="calendarRange" />
+            All time
+          </button>
         </div>
-        <div className="dashboard-periods"><MonthPicker
-          label="Period for new questions"
-          value={month}
-          disabled={allTime}
-          onChange={(value) => {
-            setMonth(value);
-            setSelected(null);
-          }}
-        /><button type="button" className="button button-secondary all-time-button"
-          aria-pressed={allTime} onClick={() => { setAllTime(!allTime); setSelected(null); }}>
-          <Icon name="calendarRange" />All time
-        </button></div>
-      </div>
+      </PageHeader>
+      {mobile && (
+        <div className="assistant-mobile-actions">
+          <button
+            ref={contextButton}
+            type="button"
+            className="button button-secondary"
+            aria-label="Financial context"
+            aria-haspopup="dialog"
+            aria-expanded={sheet === "context"}
+            onClick={() => setSheet("context")}
+          >
+            <Icon name="database" />
+            Context
+          </button>
+          <button
+            ref={suggestionsButton}
+            type="button"
+            className="button button-secondary"
+            aria-label="Suggested questions"
+            aria-haspopup="dialog"
+            aria-expanded={sheet === "suggestions"}
+            onClick={() => setSheet("suggestions")}
+          >
+            <Icon name="assistant" />
+            Suggestions
+          </button>
+        </div>
+      )}
       <div className="assistant-layout">
         <div className="assistant-chat">
           <div
             ref={history}
             className="assistant-history"
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              followLatest.current =
+                element.scrollHeight -
+                  element.scrollTop -
+                  element.clientHeight <
+                48;
+            }}
             role="log"
             aria-label="Finance conversation"
             aria-live="polite"
@@ -190,8 +329,9 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
                 <Icon name="assistant" size={32} />
                 <h2>Understand your spending</h2>
                 <p>
-                  Choose a question below or ask about your recorded
-                  transactions.
+                  {mobile
+                    ? "Ask about your recorded transactions or open Suggestions."
+                    : "Choose a question below or ask about your recorded transactions."}
                 </p>
               </div>
             )}
@@ -205,6 +345,7 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
                 </div>
                 <article
                   className="assistant-reply"
+                  data-status={turn.error ? "error" : turn.response?.status}
                   aria-label="Assistant answer"
                 >
                   <span className="assistant-avatar">
@@ -221,7 +362,19 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
                     {turn.response && (
                       <>
                         <p className="assistant-answer">
-                          {turn.response.answer}
+                          {mobile
+                            ? turn.response.answer
+                                .split(
+                                  /([+\-?]?\$[\d,]+(?:\.\d{2})?|\b\d+(?:[.,]\d+)?%)/g,
+                                )
+                                .map((part, index) =>
+                                  index % 2 ? (
+                                    <strong key={index}>{part}</strong>
+                                  ) : (
+                                    part
+                                  ),
+                                )
+                            : turn.response.answer}
                         </p>
                         <AssistantVisual response={turn.response} />
                         <DataUsed response={turn.response} />
@@ -245,7 +398,10 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
                             type="button"
                             className="assistant-context-button"
                             aria-pressed={selected === turn.id}
-                            onClick={() => setSelected(turn.id)}
+                            onClick={() => {
+                              setSelected(turn.id);
+                              if (mobile) setSheet("context");
+                            }}
                           >
                             View context
                           </button>
@@ -281,7 +437,13 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
             <textarea
               id="assistant-question"
               value={question}
-              onChange={(event) => setQuestion(event.target.value)}
+              onChange={(event) => {
+                setQuestion(event.target.value);
+                if (mobile) {
+                  event.target.style.height = "36px";
+                  event.target.style.height = `${Math.min(event.target.scrollHeight, 96)}px`;
+                }
+              }}
               placeholder="Ask a question…"
               maxLength={500}
               aria-describedby="assistant-data-notice"
@@ -315,56 +477,43 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
             Questions and relevant financial summaries are sent to Google
             Gemini.
           </p>
-          <div
-            className="assistant-suggestions"
-            aria-label="Suggested questions"
-          >
-            {suggestions.map((text, index) => (
-              <button
-                key={text}
-                type="button"
-                disabled={pending !== null || !online}
-                onClick={() => void send(text)}
-              >
-                <Icon
-                  name={
-                    index === 0
-                      ? "assistant"
-                      : index === 1
-                        ? "chart"
-                        : index === 2
-                          ? "coffee"
-                          : "description"
-                  }
-                />
-                {text}
-              </button>
-            ))}
-          </div>
-        </div>
-        <details className="assistant-context-details" open={contextOpen}
-          onToggle={(event) => setContextOpen(event.currentTarget.open)}><summary>Financial context</summary>
-        <aside className="assistant-sidebar" aria-label="Financial context">
-          <QueryStatus updating={!selectedAnswer && dashboard.isFetching} previous={dashboard.isPlaceholderData} />
-          {context ? (
-            <AssistantContext data={context} snapshot={!!selectedAnswer} />
-          ) : selectedAnswer ? (
-            <section className="assistant-context-card">
-              <h2>Context</h2>
-              <p>No transaction data was used for this answer.</p>
-            </section>
-          ) : dashboard.isError ? (
-            <ErrorState
-              message={errorMessage(dashboard.error)}
-              pending={dashboard.isFetching}
-              onRetry={() => void dashboard.refetch()}
-            />
-          ) : (
-            <LoadingState message="Loading financial context…" />
+          {!mobile && (
+            <details
+              className="assistant-suggestions-details"
+              open={suggestionsOpen}
+              onToggle={(event) => setSuggestionsOpen(event.currentTarget.open)}
+            >
+              <summary>Suggested questions</summary>
+              {suggestionButtons}
+            </details>
           )}
-        </aside>
-        </details>
+        </div>
+        {!mobile && (
+          <details
+            className="assistant-context-details"
+            open={contextOpen}
+            onToggle={(event) => setContextOpen(event.currentTarget.open)}
+          >
+            <summary>Financial context</summary>
+            {contextContent}
+          </details>
+        )}
       </div>
+      {mobile && sheet && (
+        <Dialog
+          title={
+            sheet === "context" ? "Financial context" : "Suggested questions"
+          }
+          className="filter-sheet assistant-sheet"
+          canClose
+          onClose={() => setSheet(null)}
+          fallbackFocus={
+            sheet === "context" ? contextButton : suggestionsButton
+          }
+        >
+          {sheet === "context" ? contextContent : suggestionButtons}
+        </Dialog>
+      )}
     </section>
   );
 }

@@ -76,11 +76,15 @@ export function TransactionForm({
   const type = watch("type");
   const blocker = useBlocker(isDirty || isSubmitting);
   useBeforeUnload((event) => {
-    if (isDirty || isSubmitting) { event.preventDefault(); event.returnValue = ""; }
+    if (isDirty || isSubmitting) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
   });
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    if (!isSubmitting && window.confirm("Discard unsaved changes?")) blocker.proceed();
+    if (!isSubmitting && window.confirm("Discard unsaved changes?"))
+      blocker.proceed();
     else blocker.reset();
   }, [blocker, isSubmitting]);
   useEffect(() => {
@@ -269,7 +273,8 @@ export function TransactionForm({
             type="button"
             className="button button-secondary"
             onClick={() => {
-              if (!isDirty || window.confirm("Discard unsaved changes?")) onCancel();
+              if (!isDirty || window.confirm("Discard unsaved changes?"))
+                onCancel();
             }}
           >
             Cancel

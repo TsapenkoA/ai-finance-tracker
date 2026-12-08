@@ -1,3 +1,4 @@
+import { PageHeader } from "../../components/layout/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useSessionState } from "../../lib/useSessionState";
@@ -31,16 +32,34 @@ import { emptyFilters, filterSchema } from "./schemas";
 
 export function TransactionsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [filters, setFilters] = useSessionState("fintrack-filters", { ...emptyFilters });
+  const [filters, setFilters] = useSessionState("fintrack-filters", {
+    ...emptyFilters,
+  });
   const [page, setPage] = useSessionState("fintrack-page", 1);
   const [limit, setLimit] = useSessionState("fintrack-limit", 50);
-  const [sort, setSort] = useSessionState<"asc" | "desc">("fintrack-sort", "desc");
+  const [sort, setSort] = useSessionState<"asc" | "desc">(
+    "fintrack-sort",
+    "desc",
+  );
   const online = useOnline();
   useEffect(() => {
     if (!searchParams.has("category")) return;
-    const parsed = filterSchema.safeParse({ ...emptyFilters, ...Object.fromEntries(searchParams) });
-    if (parsed.success) { setFilters(parsed.data); setPage(1); }
-  }, [searchParams, setFilters, setPage]);
+    const parsed = filterSchema.safeParse({
+      ...emptyFilters,
+      ...Object.fromEntries(searchParams),
+    });
+    if (parsed.success) {
+      setFilters(parsed.data);
+      setPage(1);
+      setSearchParams(
+        (params) => {
+          for (const field of Object.keys(emptyFilters)) params.delete(field);
+          return params;
+        },
+        { replace: true },
+      );
+    }
+  }, [searchParams, setFilters, setPage, setSearchParams]);
   const [editor, setEditor] = useState<{ transaction?: Transaction } | null>(
     null,
   );
@@ -70,15 +89,31 @@ export function TransactionsPage() {
   const { save, remove, confirm } = useTransactionMutations();
   const data = transactions.data;
   const filtered = Object.values(filters).some(Boolean);
-  const changeFilters = useCallback((next: Filters) => {
-    setFilters(next);
-    setPage(1);
-  }, [setFilters, setPage]);
+  const changeFilters = useCallback(
+    (next: Filters) => {
+      setFilters(next);
+      setPage(1);
+    },
+    [setFilters, setPage],
+  );
 
   useEffect(() => {
-    if (data && !transactions.isSearchPending && !transactions.isPlaceholderData && !transactions.isFetching && data.page !== page)
+    if (
+      data &&
+      !transactions.isSearchPending &&
+      !transactions.isPlaceholderData &&
+      !transactions.isFetching &&
+      data.page !== page
+    )
       setPage(data.page);
-  }, [data, transactions.isFetching, transactions.isPlaceholderData, transactions.isSearchPending, page, setPage]);
+  }, [
+    data,
+    transactions.isFetching,
+    transactions.isPlaceholderData,
+    transactions.isSearchPending,
+    page,
+    setPage,
+  ]);
 
   function openEditor(transaction?: Transaction) {
     if (aiPendingRef.current) return;
@@ -134,29 +169,32 @@ export function TransactionsPage() {
 
   return (
     <section className="transactions-page">
-      <div className="page-heading">
-        <div>
-          <h1>Transactions</h1>
-          <p className="page-description">
-            View, add, edit and manage your income and expenses.
-          </p>
-        </div>
+      <PageHeader
+        title="Transactions"
+        description="View, add, edit and manage your income and expenses."
+      >
         <div className="page-actions">
           <button
             ref={addButton}
+            aria-label="Add transaction"
             type="button"
             className="button button-primary"
             disabled={!categories.data || aiPending}
             onClick={() => openEditor()}
           >
             <Icon name="plus" />
-            Add transaction
+            <span className="add-transaction-label">Add transaction</span>
           </button>
         </div>
-      </div>
+      </PageHeader>
       {notice && <Notice message={notice} onDismiss={() => setNotice("")} />}
       <TransactionSummary data={data} />
-      <QueryStatus updating={transactions.isFetching || transactions.isSearchPending} previous={transactions.isPlaceholderData || transactions.isSearchPending} />
+      <QueryStatus
+        updating={transactions.isFetching || transactions.isSearchPending}
+        previous={
+          transactions.isPlaceholderData || transactions.isSearchPending
+        }
+      />
       {categories.isError && (
         <ErrorState
           message={`Could not load categories. ${errorMessage(categories.error)}`}
@@ -218,6 +256,7 @@ export function TransactionsPage() {
         </p>
       </form>
       <TransactionFilters
+        busy={aiPending}
         categories={categories.data}
         filters={filters}
         onChange={changeFilters}

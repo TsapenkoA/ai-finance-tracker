@@ -20,7 +20,12 @@ export function SpendingAnalysis({ data }: { data: Dashboard }) {
         </div>
         <span className="expense-count">
           <Icon name="layers" />
-          {data.expense_transactions} expense transactions
+          <span className="expense-count-label">
+            {data.expense_transactions} expense transactions
+          </span>
+          <span className="expense-count-mobile">
+            {data.expense_transactions} expenses
+          </span>
         </span>
       </div>
       {!data.categories.length ? (
@@ -43,10 +48,15 @@ export function SpendingAnalysis({ data }: { data: Dashboard }) {
             </div>
             {data.categories.map((item) => (
               <div className="spending-category" key={item.category}>
-                <Link className="spending-name" to={`/transactions?${new URLSearchParams({
-                  type: "expense", category: item.category,
-                  ...(data.month === "all" ? {} : monthRange(data.month)),
-                })}`} aria-label={`View ${item.category} transactions for ${monthLabel(data.month)}`}>
+                <Link
+                  className="spending-name"
+                  to={`/transactions?${new URLSearchParams({
+                    type: "expense",
+                    category: item.category,
+                    ...(data.month === "all" ? {} : monthRange(data.month)),
+                  })}`}
+                  aria-label={`View ${item.category} transactions for ${monthLabel(data.month)}`}
+                >
                   <span
                     className="spending-icon"
                     style={{ color: categoryColor(item.category) }}
