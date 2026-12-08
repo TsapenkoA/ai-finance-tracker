@@ -30,8 +30,14 @@ def parse(
 @router.post(
     "/confirm", response_model=TransactionResponse, status_code=status.HTTP_201_CREATED
 )
-def confirm(data: TransactionCreate, response: Response, service: Service,
-            idempotency_key: Annotated[UUID | None, Header()] = None):
-    transaction = service.create(data, source=TransactionSource.AI, request_id=idempotency_key)
+def confirm(
+    data: TransactionCreate,
+    response: Response,
+    service: Service,
+    idempotency_key: Annotated[UUID | None, Header()] = None,
+):
+    transaction = service.create(
+        data, source=TransactionSource.AI, request_id=idempotency_key
+    )
     response.headers["Location"] = f"/api/v1/transactions/{transaction.id}"
     return transaction
