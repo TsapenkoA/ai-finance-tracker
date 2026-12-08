@@ -28,8 +28,8 @@ class TransactionService:
         self.session = session
         self.repository = TransactionRepository(session)
 
-    def get(self, transaction_id: UUID) -> Transaction:
-        transaction = self.repository.get(transaction_id)
+    def get(self, transaction_id: UUID, *, for_update: bool = False) -> Transaction:
+        transaction = self.repository.get(transaction_id, for_update=for_update)
         if transaction is None:
             raise ApiError(
                 "transaction_not_found", "Transaction not found.", status_code=404
@@ -71,7 +71,15 @@ class TransactionService:
                             "This request was already used for a different transaction.",
                             status_code=409,
                         )
-                    return TransactionResponse.model_validate(previous.response)
+                    transaction = self.repository.get(UUID(previous.response["id"]))
+                    if transaction is None:
+                        raise ApiError(
+                            "transaction_deleted",
+                            "The earlier transaction was saved, but has since been deleted. "
+                            "Nothing was added. Submit again to create a new transaction.",
+                            status_code=410,
+                        )
+                    return transaction
             transaction = Transaction(**asdict(values))
             self.repository.add(transaction)
             if request_id:
@@ -88,8 +96,16 @@ class TransactionService:
 
     def update(self, transaction_id: UUID, data: TransactionUpdate) -> Transaction:
         with self.session.begin():
-            transaction = self.get(transaction_id)
+            transaction = self.get(transaction_id, for_update=True)
             changes = data.model_dump(exclude_unset=True)
+            expected = changes.pop("expected_updated_at", None)
+            if expected is not None and transaction.updated_at != expected:
+                raise ApiError(
+                    "transaction_conflict",
+                    "This transaction has changed in another tab. Your changes were not saved. "
+                    "Close this form and reopen the transaction to review the latest version.",
+                    status_code=409,
+                )
             values = {
                 field: getattr(transaction, field)
                 for field in (

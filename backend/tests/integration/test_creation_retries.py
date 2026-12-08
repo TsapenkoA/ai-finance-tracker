@@ -61,3 +61,32 @@ def test_concurrent_retries_are_atomic(pg_engine):
     assert ids[0] == ids[1]
     with Session(pg_engine) as session:
         assert session.scalar(select(func.count()).select_from(Transaction)) == 1
+
+
+@pytest.mark.parametrize("path", ["/transactions", "/ai/confirm"])
+def test_retry_cannot_report_success_for_a_deleted_transaction(client, path):
+    headers = {"Idempotency-Key": str(uuid4())}
+    first = client.post("/api/v1" + path, json=PAYLOAD, headers=headers)
+    url = f"/api/v1/transactions/{first.json()['id']}"
+    assert client.delete(url).status_code == 204
+    retry = client.post("/api/v1" + path, json=PAYLOAD, headers=headers)
+    assert retry.status_code == 410
+    assert retry.json()["code"] == "transaction_deleted"
+    assert client.get("/api/v1/transactions?page=1").json()["total"] == 0
+    assert client.post("/api/v1" + path, json=PAYLOAD, headers=headers).status_code == 410
+    explicit_create = client.post(
+        "/api/v1" + path, json=PAYLOAD, headers={"Idempotency-Key": str(uuid4())}
+    )
+    assert explicit_create.status_code == 201
+    assert explicit_create.json()["id"] != first.json()["id"]
+
+
+def test_retry_returns_current_record_after_an_edit(client):
+    headers = {"Idempotency-Key": str(uuid4())}
+    first = client.post("/api/v1/transactions", json=PAYLOAD, headers=headers)
+    url = f"/api/v1/transactions/{first.json()['id']}"
+    edited = client.patch(url, json={"description": "Updated in another tab", "amount": "7.25"})
+    retry = client.post("/api/v1/transactions", json=PAYLOAD, headers=headers)
+    assert retry.status_code == 201
+    assert retry.json() == edited.json()
+    assert client.get("/api/v1/transactions?page=1").json()["total"] == 1

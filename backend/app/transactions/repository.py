@@ -17,8 +17,11 @@ class TransactionRepository:
     def __init__(self, session: Session):
         self.session = session
 
-    def get(self, transaction_id: UUID) -> Transaction | None:
-        return self.session.get(Transaction, transaction_id)
+    def get(self, transaction_id: UUID, *, for_update: bool = False) -> Transaction | None:
+        return self.session.get(
+            Transaction, transaction_id,
+            with_for_update=for_update, populate_existing=for_update,
+        )
 
     def add(self, transaction: Transaction) -> None:
         self.session.add(transaction)

@@ -20,6 +20,41 @@ PAYLOAD = {
 }
 
 
+def test_stale_edit_cannot_overwrite_a_newer_amount(client):
+    first = client.post("/api/v1/transactions", json=PAYLOAD).json()
+    url = f"/api/v1/transactions/{first['id']}"
+    second = client.patch(url, json={"amount": "7.25", "expected_updated_at": first["updated_at"]})
+    assert second.status_code == 200
+    stale = client.patch(url, json=PAYLOAD | {"description": "Changed description", "expected_updated_at": first["updated_at"]})
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "transaction_conflict"
+    assert client.get(url).json() == second.json()
+    fresh = client.patch(url, json={"description": "Changed description", "expected_updated_at": second.json()["updated_at"]})
+    assert fresh.status_code == 200
+    assert fresh.json()["amount"] == "7.25"
+
+
+def test_concurrent_conditional_edits_allow_only_one_writer(client, pg_engine):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.api.errors import ApiError
+    from app.transactions.schemas import TransactionUpdate
+    from app.transactions.service import TransactionService
+
+    first = client.post("/api/v1/transactions", json=PAYLOAD).json()
+
+    def edit(amount):
+        with Session(pg_engine, expire_on_commit=False) as session:
+            try:
+                TransactionService(session).update(UUID(first["id"]), TransactionUpdate(amount=amount, expected_updated_at=first["updated_at"]))
+                return 200
+            except ApiError as error:
+                return error.status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(edit, ["7.25", "9.00"]))
+    assert sorted(statuses) == [200, 409]
+
+
 def test_crud_validates_edits_and_deletes(client):
     created = client.post("/api/v1/transactions", json=PAYLOAD)
     assert created.status_code == 201

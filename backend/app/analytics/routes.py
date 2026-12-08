@@ -12,7 +12,7 @@ from app.analytics.schemas import (
     MonthlyResponse,
 )
 from app.analytics.service import AnalyticsService
-from app.db.session import get_session
+from app.db.session import get_session, read_snapshot
 
 router = APIRouter(tags=["analytics"])
 
@@ -26,14 +26,17 @@ Service = Annotated[AnalyticsService, Depends(get_service)]
 
 @router.get("/dashboard", response_model=DashboardResponse)
 def get_dashboard(query: Annotated[DashboardQuery, Query()], service: Service):
-    return service.dashboard(query.month)
+    with read_snapshot(service.session):
+        return service.dashboard(query.month)
 
 
 @router.get("/analytics/monthly", response_model=MonthlyResponse)
 def get_monthly(query: Annotated[MonthlyQuery, Query()], service: Service):
-    return service.monthly(query.month)
+    with read_snapshot(service.session):
+        return service.monthly(query.month)
 
 
 @router.get("/analytics/comparison", response_model=ComparisonResponse)
 def get_comparison(query: Annotated[ComparisonQuery, Query()], service: Service):
-    return service.comparison(query.month, query.compare_to)
+    with read_snapshot(service.session):
+        return service.comparison(query.month, query.compare_to)

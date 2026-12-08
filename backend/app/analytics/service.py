@@ -40,6 +40,7 @@ def previous_month(month: str) -> str | None:
 
 class AnalyticsService:
     def __init__(self, session: Session):
+        self.session = session
         self.repository = AnalyticsRepository(session)
 
     @staticmethod

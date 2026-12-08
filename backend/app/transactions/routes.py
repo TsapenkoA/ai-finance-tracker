@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.db.session import get_session
+from app.db.session import get_session, read_snapshot
 from app.transactions.domain import CATEGORIES
 from app.transactions.schemas import (
     TransactionCreate,
@@ -37,7 +37,8 @@ def get_categories():
 def list_transactions(
     query: Annotated[TransactionListQuery, Query()], service: Service
 ):
-    return service.list(query)
+    with read_snapshot(service.session):
+        return service.list(query)
 
 
 @router.post(

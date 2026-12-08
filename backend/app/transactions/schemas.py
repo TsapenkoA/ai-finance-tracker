@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import (
     BaseModel,
+    AwareDatetime,
     BeforeValidator,
     ConfigDict,
     Field,
@@ -52,10 +53,11 @@ class TransactionUpdate(BaseModel):
     date: TransactionDate | None = None
     description: Description | None = None
     category: str | None = None
+    expected_updated_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def check_fields(self) -> Self:
-        if not self.model_fields_set:
+        if not self.model_fields_set - {"expected_updated_at"}:
             raise ValueError("Provide at least one field to update.")
         for field in self.model_fields_set:
             if getattr(self, field) is None:
