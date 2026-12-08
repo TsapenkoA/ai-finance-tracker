@@ -164,9 +164,7 @@ def test_empty_period_is_localized_and_skips_narration(assistant, language, mess
         "Які інвестиції ти порадиш?",
     ],
 )
-def test_advice_and_mutations_are_rejected_before_database(
-    assistant, question
-):
+def test_advice_and_mutations_are_rejected_before_database(assistant, question):
     client, gemini = assistant
     result = ask(client, question)
     assert result["status"] == "unsupported"
@@ -217,15 +215,34 @@ def test_update_as_a_noun_is_not_a_write_instruction(assistant):
     assert result["status"] == "answered" and "$420.00" in result["answer"]
 
 
-@pytest.mark.parametrize("question, expected", [
-    ("Wie hoch ist mein Saldo?", "Die KI"),
-    ("Quel est mon solde pour ce mois?", "L’IA"),
-    ("Який мій баланс?", "AI зараз"),
-])
+@pytest.mark.parametrize(
+    "question, expected",
+    [
+        ("Wie hoch ist mein Saldo?", "Die KI"),
+        ("Quel est mon solde pour ce mois?", "L’IA"),
+        ("Який мій баланс?", "AI зараз"),
+    ],
+)
 def test_unavailable_ai_uses_local_language_detection(assistant, question, expected):
     client, gemini = assistant
     gemini.unavailable_plan = True
     assert expected in ask(client, question)["answer"]
+
+
+def test_regional_language_localizes_all_time(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="balance", month="all", language="de-DE")
+    result = ask(client, "Wie hoch ist mein gesamter Saldo?", "all")
+    assert "Gesamter Zeitraum" in result["answer"]
+    assert "$449.50" in result["answer"]
+
+
+def test_regional_language_localizes_zero_base_comparison(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="comparison", compare_to="2026-11", language="de-DE")
+    result = ask(client, "Vergleiche meine Ausgaben.")
+    assert "neu" in result["answer"] and "new" not in result["answer"]
+    assert result["data_used"]["comparison"]["change_percent"] == "new"
 
 
 def test_all_time_has_no_comparison_and_supports_negative_balance(assistant):

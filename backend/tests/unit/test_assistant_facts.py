@@ -6,6 +6,9 @@ from app.ai.assistant_facts import (
     checked_answer,
     checked_templates,
     local_templates,
+    period_label,
+    NEW_EXPENSES,
+    normalize_language,
 )
 from app.ai.assistant_schemas import (
     AssistantRequest,
@@ -76,7 +79,14 @@ def test_unsafe_localized_templates_cannot_format_untrusted_fields(template):
 
 def test_wrong_conclusion_with_correct_numbers_is_rejected():
     original = "Expenses were $1,350.50 in October 2026, compared with $1,200.00 in September 2026, a change of $150.50 (12.5%)."
-    answer = ModelAnswer(sentences=[{"fact_id": "comparison", "text": original.replace("a change", "a decrease")}])
+    answer = ModelAnswer(
+        sentences=[
+            {
+                "fact_id": "comparison",
+                "text": original.replace("a change", "a decrease"),
+            }
+        ]
+    )
     assert checked_answer(answer, [Fact(id="comparison", text=original)]) is None
 
 
@@ -110,3 +120,19 @@ def test_question_plan_limits_intents_periods_and_categories():
     ]:
         with pytest.raises(ValidationError):
             QuestionPlan.model_validate(payload | changes)
+
+
+@pytest.mark.parametrize(
+    "language,expected",
+    [
+        ("de-DE", "Gesamter Zeitraum"),
+        ("UK_ua", "весь час"),
+        ("fr-CA", "Toute la période"),
+        ("pt-BR", "Todo o período"),
+    ],
+)
+def test_regional_languages_keep_localized_fallback_and_period(language, expected):
+    base = normalize_language(language)
+    assert local_templates(language) == local_templates(base)
+    assert period_label("all", language) == expected
+    assert NEW_EXPENSES[base] != "new"

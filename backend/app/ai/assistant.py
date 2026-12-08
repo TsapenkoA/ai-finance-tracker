@@ -7,10 +7,12 @@ from sqlalchemy.orm import Session
 
 from app.ai.assistant_facts import (
     ENGLISH,
+    NEW_EXPENSES,
     checked_answer,
     checked_templates,
     fallback_language,
     local_templates,
+    normalize_language,
     period_label,
     usd,
 )
@@ -79,7 +81,7 @@ def ask_assistant(
         if DENIED.search(data.question):
             return reply(templates.unsupported, "unsupported")
         return reply(templates.unavailable, "ai_unavailable")
-    language = plan.language
+    language = normalize_language(plan.language)
     templates = checked_templates(plan.templates, language)
     period = plan.month or data.period
     used.intent = plan.intent
@@ -148,7 +150,7 @@ def ask_assistant(
         percent = (
             f"{comparison.change_percent:.1f}%"
             if comparison.change_percent != "new"
-            else ("нові витрати" if language == "uk" else "new")
+            else NEW_EXPENSES.get(language, NEW_EXPENSES["en"])
         )
         fact(
             "comparison",
