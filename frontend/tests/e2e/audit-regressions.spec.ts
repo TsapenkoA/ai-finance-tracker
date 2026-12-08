@@ -34,6 +34,234 @@ const headers = {
   "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
 };
 
+test("assistant restores the reading position after navigation and still follows new messages at the bottom", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.addInitScript((response) => {
+    sessionStorage.setItem(
+      "fintrack-assistant-session",
+      JSON.stringify(
+        Array.from({ length: 20 }, (_, index) => ({
+          id: index + 1,
+          question: `History question ${index + 1}`,
+          period: "2026-10",
+          response,
+        })),
+      ),
+    );
+  }, answer);
+  await page.route("**/api/v1/assistant", (route) =>
+    route.request().method() === "OPTIONS"
+      ? route.fulfill({ status: 204, headers })
+      : route.fulfill({ headers, json: answer }),
+  );
+  await page.goto("/assistant");
+  const history = page.locator(".assistant-history");
+  await expect
+    .poll(() =>
+      history.evaluate(
+        (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+      ),
+    )
+    .toBeLessThan(2);
+  await history.evaluate((el) => {
+    el.scrollTop = el.scrollHeight / 2;
+    el.dispatchEvent(new Event("scroll", { bubbles: true }));
+  });
+  const position = await history.evaluate((el) => el.scrollTop);
+  expect(position).toBeGreaterThan(0);
+  await page
+    .getByRole("link", { name: "Dashboard", exact: true })
+    .filter({ visible: true })
+    .click();
+  await page
+    .getByRole("link", { name: "Assistant", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect
+    .poll(() => history.evaluate((el) => el.scrollTop))
+    .toBeCloseTo(position, 0);
+  await history.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    el.dispatchEvent(new Event("scroll", { bubbles: true }));
+  });
+  await page
+    .getByRole("textbox", { name: "Your question" })
+    .fill("How much did I spend on Food?");
+  await page
+    .getByRole("button", { name: "Send question", exact: true })
+    .click();
+  await expect(page.locator(".assistant-answer")).toHaveCount(21);
+  await expect
+    .poll(() =>
+      history.evaluate(
+        (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+      ),
+    )
+    .toBeLessThan(2);
+});
+
+test("mixed-case routes show the page and preserve URL parameters", async ({
+  page,
+}) => {
+  await mockApi(page, [transaction(1)]);
+  await page.goto("/Transactions/?category=Food&type=expense");
+  await expect(
+    page.getByRole("heading", { name: "Transactions", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("link", { name: "Transactions", exact: true })
+      .filter({ visible: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("Coffee 1", { exact: true })).toBeVisible();
+  await page.goto("/ASSISTANT/#main");
+  await expect(
+    page.getByRole("heading", { name: "Assistant", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Your question" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("link", { name: "Assistant", exact: true })
+      .filter({ visible: true }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+test("a successful save closes the form while the list refresh is still pending", async ({
+  page,
+}) => {
+  const api = await mockApi(page, [transaction(1)]);
+  await page.goto("/transactions");
+  await page
+    .getByRole("button", { name: "Add transaction", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Add transaction",
+    exact: true,
+  });
+  await dialog
+    .getByRole("textbox", { name: "Amount (USD)", exact: true })
+    .fill("12.34");
+  await dialog
+    .getByRole("textbox", { name: "Description", exact: true })
+    .fill("Saved before refresh");
+  let release!: () => void;
+  api.holdList = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await dialog
+      .getByRole("button", { name: "Add transaction", exact: true })
+      .click();
+    await expect(dialog).toBeHidden({ timeout: 2000 });
+    await expect(
+      page.getByText("Transaction added.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Refreshing results…", { exact: true }),
+    ).toBeVisible();
+    expect(api.rows).toHaveLength(2);
+  } finally {
+    api.holdList = null;
+    release();
+  }
+  await expect(
+    page.getByText("Saved before refresh", { exact: true }),
+  ).toBeVisible();
+});
+
+test("successful deletion restores focus before and after a delayed list refresh", async ({
+  page,
+}) => {
+  const api = await mockApi(page, [transaction(1)]);
+  await page.goto("/transactions");
+  await page
+    .getByRole("button", { name: "Actions for Coffee 1", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Delete Coffee 1", exact: true })
+    .filter({ visible: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Delete transaction?",
+    exact: true,
+  });
+  let release!: () => void;
+  api.holdList = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const add = page.getByRole("button", {
+    name: "Add transaction",
+    exact: true,
+  });
+  try {
+    await dialog
+      .getByRole("button", { name: "Delete transaction", exact: true })
+      .click();
+    await expect(dialog).toBeHidden({ timeout: 2000 });
+    await expect(add).toBeFocused();
+    expect(api.rows).toHaveLength(0);
+  } finally {
+    api.holdList = null;
+    release();
+  }
+  await expect(
+    page.getByRole("heading", { name: "No transactions yet" }),
+  ).toBeVisible();
+  await expect(add).toBeFocused();
+});
+
+test("deleting a changed transaction sends its version and preserves the newer record", async ({
+  page,
+}) => {
+  const original = transaction(1);
+  const api = await mockApi(page, [original]);
+  let version: string | null = null;
+  await page.route("**/api/v1/transactions/*", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    version = new URL(route.request().url()).searchParams.get(
+      "expected_updated_at",
+    );
+    return route.fulfill({
+      status: 409,
+      headers,
+      json: {
+        code: "transaction_conflict",
+        message:
+          "This transaction has changed in another tab. Nothing was deleted. Close this dialog and review the latest version before deleting.",
+      },
+    });
+  });
+  await page.goto("/transactions");
+  await page
+    .getByRole("button", { name: "Actions for Coffee 1", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Delete Coffee 1", exact: true })
+    .filter({ visible: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Delete transaction?",
+    exact: true,
+  });
+  api.rows[0] = {
+    ...original,
+    amount: "500.00",
+    updated_at: "2026-10-25T10:00:00Z",
+  };
+  await dialog
+    .getByRole("button", { name: "Delete transaction", exact: true })
+    .click();
+  await expect(dialog.getByRole("alert")).toContainText("Nothing was deleted.");
+  expect(version).toBe(original.updated_at);
+  expect(api.rows).toHaveLength(1);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByText("−$500.00", { exact: true })).toBeVisible();
+});
+
 test("a lost PATCH response is recovered without another write or a false conflict", async ({
   page,
 }) => {
