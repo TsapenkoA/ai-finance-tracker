@@ -1,6 +1,15 @@
 # FinTrack
 
-A local, single-user USD finance tracker built with **FastAPI, PostgreSQL, React, TypeScript, and Gemini**. Includes manual transactions, Dashboard analytics, AI drafts, and a financial assistant. No registration, bank imports, currency conversion, budgets, forecasts, or financial advice.
+A USD finance tracker built with **FastAPI, PostgreSQL, React, TypeScript, and Google Gemini**. Manage transactions, understand spending, and ask questions about your recorded finances.
+
+## Features
+
+- **Transactions:** create, edit, and delete income and expenses; search descriptions; filter by type, category, and date; sort by date; browse numbered pages with 25/50/100 rows. Totals reflect the entire filtered selection.
+- **Dashboard:** monthly and all-time income, expenses, and balance; a balance trend; category breakdowns with amounts and shares; month-to-month comparisons and spending insights.
+- **Add with AI:** describe one transaction in any language, review and edit the parsed draft, then confirm or cancel. Nothing is saved automatically.
+- **Financial Assistant:** ask about spending, categories, balance, and monthly changes. Answers include the relevant period, financial visualizations, and expandable **Data used** snapshots.
+- **Responsive interface:** desktop tables, compact mobile transaction lists, accessible dialogs, keyboard shortcuts, and **light/dark themes** with a saved preference.
+- **Reliable workflows:** preserved filters and periods, unsaved-change protection, offline feedback, and safe retries for transaction creation. Manual transactions remain available independently of Gemini.
 
 ## Run
 
@@ -45,4 +54,4 @@ npm run test:e2e
 
 Integration tests use isolated PostgreSQL schemas; they are skipped without `TEST_DATABASE_URL`. If 55432 is busy, set `TEST_DB_PORT` before starting `test-db` and use the same port in the URL.
 
-**Automated tests never call real Gemini:** provider responses are mocked and external backend HTTP is blocked. Check the real API separately in the app: parse a transaction, edit/cancel its draft, then confirm one; ask Assistant about October 2026. With the reference data, Housing is $800.00 and the October balance is $1,649.50. Expenses are $1,350.50 versus September's $1,200.00 (+$150.50, +12.5%).
+**Automated tests never call real Gemini:** provider responses are mocked and external backend HTTP is blocked. Check the real API separately in the app by reviewing an AI draft and asking Assistant about a period with recorded transactions.
