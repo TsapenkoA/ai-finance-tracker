@@ -16,6 +16,7 @@ class FinanceModel:
             return QuestionPlan.model_validate(
                 {
                     "intent": "summary",
+                    "comparison_metric": None,
                     "month": "2026-10",
                     "compare_to": None,
                     "category": None,

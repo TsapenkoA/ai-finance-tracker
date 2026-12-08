@@ -31,6 +31,7 @@ def test_invalid_questions_and_unexpected_fields_are_rejected(data):
 def test_question_plan_limits_intents_periods_and_categories():
     payload = {
         "intent": "category",
+        "comparison_metric": None,
         "month": "2026-10",
         "compare_to": None,
         "category": "Food",
@@ -39,6 +40,7 @@ def test_question_plan_limits_intents_periods_and_categories():
     assert QuestionPlan.model_validate(payload).language == "en"
     for changes in [
         {"intent": "execute_sql"},
+        {"comparison_metric": "profit"},
         {"templates": ENGLISH},
         {"month": "2026-99"},
         {"category": "Anything"},

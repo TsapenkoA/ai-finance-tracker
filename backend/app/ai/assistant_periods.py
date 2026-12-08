@@ -87,7 +87,7 @@ def resolve_periods(question, selected, today: date, model_month, model_base, in
     current = f"{today.year:04d}-{today.month:02d}" if selected == "all" else selected
     relative = (
         (r"this month|цей місяць|цього місяця|dies(?:en|em) monat|ce mois|este mes|questo mese|este mês|w tym miesiącu|этот месяц|этом месяце", current),
-        (r"last month|минул\w* місяц\w*|letzten monat|mois dernier|mes pasado|mese scorso|mês passado|w zeszłym miesiącu|прошл\w* месяц\w*", previous_month(current)),
+        (r"\b(?:last|previous|preceding|prior)(?: calendar)? month\b|(?:минул\w*|попередн\w*) місяц\w*|(?:letzten|vorigen|vorherigen) monat|mois (?:dernier|précédent)|mes (?:pasado|anterior)|mese (?:scorso|precedente)|mês (?:passado|anterior)|w (?:zeszłym|poprzednim) miesiącu|(?:прошл\w*|предыдущ\w*) месяц\w*", previous_month(current)),
         (r"all[- ]time|весь час|увесь час|gesamte\w* (?:zeitraum|saldo)|toute la période|todo el per[ií]odo|cały okres|вс[её] время|tutto il periodo", "all"),
     )
     for pattern, value in relative:

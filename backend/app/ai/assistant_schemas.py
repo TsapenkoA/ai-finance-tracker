@@ -12,7 +12,7 @@ from app.analytics.schemas import (
 )
 
 Intent = Literal[
-    "largest", "category", "comparison", "balance", "summary", "unsupported"
+    "largest", "category", "comparison", "balance", "income", "expenses", "summary", "unsupported"
 ]
 
 
@@ -41,6 +41,7 @@ class QuestionPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     intent: Intent
+    comparison_metric: Literal["expenses", "income", "balance"] | None
     month: Literal["all"] | Month | None
     compare_to: Month | None
     category: (

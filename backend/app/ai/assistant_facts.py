@@ -228,5 +228,23 @@ def period_clarification(language: str, templates: LocalizedTemplates) -> str:
     )
 
 
+def comparison_clarification(language: str, templates: LocalizedTemplates) -> str:
+    messages = {
+        "en": "I can compare total expenses or one expense category between months. Income and balance comparisons are not supported.",
+        "uk": "Я можу порівнювати загальні витрати або витрати однієї категорії між місяцями. Порівняння доходів і балансу поки не підтримуються.",
+        "de": "Ich kann die Gesamtausgaben oder eine Ausgabenkategorie zwischen Monaten vergleichen. Vergleiche von Einnahmen und Salden werden nicht unterstützt.",
+        "fr": "Je peux comparer les dépenses totales ou une catégorie entre deux mois. Les comparaisons de revenus et de soldes ne sont pas prises en charge.",
+        "es": "Puedo comparar los gastos totales o una categoría entre meses. No se admiten comparaciones de ingresos ni de saldos.",
+        "pl": "Mogę porównać łączne wydatki lub jedną kategorię między miesiącami. Porównania dochodów i salda nie są obsługiwane.",
+        "ru": "Я могу сравнивать общие расходы или одну категорию между месяцами. Сравнение доходов и баланса пока не поддерживается.",
+        "it": "Posso confrontare le spese totali o una categoria tra mesi. I confronti di entrate e saldi non sono supportati.",
+        "pt": "Posso comparar as despesas totais ou uma categoria entre meses. Comparações de receitas e saldos não são suportadas.",
+        "ko": "월별 총지출 또는 지출 카테고리 하나를 비교할 수 있습니다. 수입 및 잔액 비교는 지원하지 않습니다.",
+        "ja": "月ごとの総支出または1つの支出カテゴリを比較できます。収入と残高の比較には対応していません。",
+        "zh": "我可以比较不同月份的总支出或单个支出类别。暂不支持收入和余额比较。",
+    }
+    return messages.get(normalize_language(language), templates.unsupported)
+
+
 def usd(value: Decimal) -> str:
     return f"{'−' if value < 0 else ''}${abs(value):,.2f}"

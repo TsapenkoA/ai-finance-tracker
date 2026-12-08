@@ -17,6 +17,7 @@ class AssistantGemini:
     def __init__(self):
         self.plan = {
             "intent": "largest",
+            "comparison_metric": "expenses",
             "month": "2026-10",
             "compare_to": None,
             "category": None,
@@ -52,6 +53,29 @@ def ask(
     )
     assert response.status_code == 200, response.text
     return response.json()
+
+
+@pytest.mark.parametrize("intent,question,amount", [
+    ("income", "What was my total income in October 2026?", "$3,000.00"),
+    ("expenses", "What were my total expenses in October 2026?", "$1,350.50"),
+])
+def test_total_income_and_expenses_use_analytics_facts(assistant, intent, question, amount):
+    client, gemini = assistant
+    gemini.plan.update(intent=intent)
+    result = ask(client, question)
+    assert result["status"] == "answered"
+    assert result["period"] == "2026-10"
+    assert amount in result["answer"]
+    assert [fact["id"] for fact in result["data_used"]["facts"]] == [intent]
+
+
+def test_previous_month_question_uses_the_selected_period(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="expenses", month="2026-09")
+    result = ask(client, "Show my spending for the previous month.", "2026-10")
+    assert result["status"] == "answered"
+    assert result["period"] == "2026-09"
+    assert "$1,200.00" in result["answer"]
 
 
 def test_reference_october_matches_dashboard_and_never_writes(assistant, pg_engine):
@@ -146,6 +170,42 @@ def test_supported_intents_use_analytics(assistant, intent, category, expected):
     assert expected in result["answer"]
     assert len(result["data_used"]["facts"]) <= 4
     assert len(gemini.calls) == 1
+
+
+@pytest.mark.parametrize("category,current,previous,difference,percent", [
+    ("Food", "420.00", "300.00", "120.00", "40.0"),
+    ("Transport", "80.00", "100.00", "-20.00", "-20.0"),
+    ("Entertainment", "50.50", "0.00", "50.50", "new"),
+    ("Health", "0.00", "0.00", "0.00", "0.0"),
+])
+def test_category_comparison_does_not_substitute_total_expenses(assistant, category, current, previous, difference, percent):
+    client, gemini = assistant
+    gemini.plan.update(intent="comparison", category=category, compare_to="2026-09")
+    result = ask(client, f"How did my {category} spending change in October 2026 compared with September 2026?")
+    assert result["status"] == "answered"
+    used = result["data_used"]
+    assert used["category"] == category
+    assert {key: used["comparison"][key] for key in ("current", "previous", "difference", "change_percent")} == {
+        "current": current, "previous": previous, "difference": difference, "change_percent": percent,
+    }
+    assert [item["category"] for item in used["comparison"]["categories"]] == [category]
+    assert len(used["facts"]) == 1
+    assert used["facts"][0]["text"].startswith(f"{category}:")
+    assert "$1,350.50" not in result["answer"]
+    assert used["dashboard"]["total_expenses"] == "1350.50"
+
+
+@pytest.mark.parametrize("metric", ["income", "balance", None])
+@pytest.mark.parametrize("language,expected", [("en", "Income and balance comparisons are not supported"), ("uk", "Порівняння доходів і балансу")])
+def test_non_expense_comparison_is_explained_without_substituting_expenses(assistant, metric, language, expected):
+    client, gemini = assistant
+    gemini.plan.update(intent="comparison", comparison_metric=metric, language=language, compare_to="2026-09")
+    result = ask(client, f"Compare my {metric} in October 2026 with September 2026.")
+    assert result["status"] == "unsupported"
+    assert expected in result["answer"]
+    assert result["data_used"]["dashboard"] is None
+    assert result["data_used"]["comparison"] is None
+    assert not result["data_used"]["facts"]
 
 
 def test_comparison_uses_both_months_and_exact_changes(assistant):

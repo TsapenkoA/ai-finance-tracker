@@ -14,6 +14,8 @@ export interface AssistantResponse {
       | "category"
       | "comparison"
       | "balance"
+      | "income"
+      | "expenses"
       | "summary"
       | "unsupported";
     category: string | null;

@@ -21,6 +21,21 @@ def test_explicit_and_relative_periods_override_model_mistakes(question, selecte
     assert resolve_periods(question, selected, date(2026, 12, 8), model, None, intent) == (target, base)
 
 
+@pytest.mark.parametrize("phrase", [
+    "last month", "previous month", "preceding month", "prior month",
+    "previous calendar month", "попередній місяць", "попереднього місяця",
+    "vorherigen Monat", "mois précédent", "mes anterior", "mese precedente",
+    "mês anterior", "w poprzednim miesiącu", "предыдущий месяц",
+])
+@pytest.mark.parametrize("selected,today,target,base", [
+    ("2026-10", date(2026, 12, 8), "2026-09", "2026-08"),
+    ("2026-01", date(2026, 12, 8), "2025-12", "2025-11"),
+    ("all", date(2026, 1, 8), "2025-12", "2025-11"),
+])
+def test_previous_month_synonyms(phrase, selected, today, target, base):
+    assert resolve_periods(phrase, selected, today, target, None, "expenses") == (target, base)
+
+
 def test_unverified_model_period_requires_clarification():
     with pytest.raises(ValueError):
         resolve_periods("My balance?", "2026-12", date(2026, 12, 8), "2026-09", None, "balance")
