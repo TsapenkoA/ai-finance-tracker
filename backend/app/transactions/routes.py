@@ -45,8 +45,12 @@ def list_transactions(
     response_model=TransactionResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_transaction(data: TransactionCreate, response: Response, service: Service,
-                       idempotency_key: Annotated[UUID | None, Header()] = None):
+def create_transaction(
+    data: TransactionCreate,
+    response: Response,
+    service: Service,
+    idempotency_key: Annotated[UUID | None, Header()] = None,
+):
     transaction = service.create(data, request_id=idempotency_key)
     response.headers["Location"] = f"/api/v1/transactions/{transaction.id}"
     return transaction

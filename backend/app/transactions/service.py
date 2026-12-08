@@ -53,7 +53,9 @@ class TransactionService:
     ) -> Transaction | TransactionResponse:
         values = TransactionData(**data.model_dump(), source=source)
         fingerprint = sha256(
-            json.dumps({**data.model_dump(mode="json"), "source": source}, sort_keys=True).encode()
+            json.dumps(
+                {**data.model_dump(mode="json"), "source": source}, sort_keys=True
+            ).encode()
         ).hexdigest()
         with self.session.begin():
             if request_id:
@@ -64,15 +66,24 @@ class TransactionService:
                 previous = self.session.get(TransactionCreation, request_id)
                 if previous:
                     if previous.fingerprint != fingerprint:
-                        raise ApiError("idempotency_conflict", "This request was already used for a different transaction.", status_code=409)
+                        raise ApiError(
+                            "idempotency_conflict",
+                            "This request was already used for a different transaction.",
+                            status_code=409,
+                        )
                     return TransactionResponse.model_validate(previous.response)
             transaction = Transaction(**asdict(values))
             self.repository.add(transaction)
             if request_id:
-                self.session.add(TransactionCreation(
-                    id=request_id, fingerprint=fingerprint,
-                    response=TransactionResponse.model_validate(transaction).model_dump(mode="json"),
-                ))
+                self.session.add(
+                    TransactionCreation(
+                        id=request_id,
+                        fingerprint=fingerprint,
+                        response=TransactionResponse.model_validate(
+                            transaction
+                        ).model_dump(mode="json"),
+                    )
+                )
         return transaction
 
     def update(self, transaction_id: UUID, data: TransactionUpdate) -> Transaction:

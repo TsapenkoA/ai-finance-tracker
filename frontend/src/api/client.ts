@@ -59,14 +59,23 @@ export async function createOnce<T>(path: string, data: unknown): Promise<T> {
   const body = JSON.stringify(data);
   const storageKey = `fintrack-pending-create:${path}`;
   let pending = pendingCreates.get(path);
-  try { pending ??= JSON.parse(sessionStorage.getItem(storageKey) ?? "null"); } catch {}
-  if (!pending || pending.body !== body) pending = { body, key: crypto.randomUUID() };
+  try {
+    pending ??= JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+  } catch {}
+  if (!pending || pending.body !== body)
+    pending = { body, key: crypto.randomUUID() };
   pendingCreates.set(path, pending);
-  try { sessionStorage.setItem(storageKey, JSON.stringify(pending)); } catch {}
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify(pending));
+  } catch {}
   const result = await apiRequest<T>(path, {
-    method: "POST", body, headers: { "Idempotency-Key": pending.key },
+    method: "POST",
+    body,
+    headers: { "Idempotency-Key": pending.key },
   });
-  try { sessionStorage.removeItem(storageKey); } catch {}
+  try {
+    sessionStorage.removeItem(storageKey);
+  } catch {}
   pendingCreates.delete(path);
   return result;
 }
