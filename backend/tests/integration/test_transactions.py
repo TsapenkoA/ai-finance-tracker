@@ -20,6 +20,25 @@ PAYLOAD = {
 }
 
 
+def test_stale_delete_preserves_the_updated_transaction(client):
+    first = client.post("/api/v1/transactions", json=PAYLOAD).json()
+    url = f"/api/v1/transactions/{first['id']}"
+    updated = client.patch(url, json={"amount": "500.00", "expected_updated_at": first["updated_at"]}).json()
+    stale = client.delete(url, params={"expected_updated_at": first["updated_at"]})
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "transaction_conflict"
+    assert client.get(url).json() == updated
+    assert client.delete(url, params={"expected_updated_at": updated["updated_at"]}).status_code == 204
+
+
+@pytest.mark.parametrize("version", ["invalid", "2026-10-01T12:00:00"])
+def test_delete_rejects_invalid_or_naive_versions(client, version):
+    record = client.post("/api/v1/transactions", json=PAYLOAD).json()
+    url = f"/api/v1/transactions/{record['id']}"
+    assert client.delete(url, params={"expected_updated_at": version}).status_code == 422
+    assert client.get(url).status_code == 200
+
+
 def test_stale_edit_cannot_overwrite_a_newer_amount(client):
     first = client.post("/api/v1/transactions", json=PAYLOAD).json()
     url = f"/api/v1/transactions/{first['id']}"

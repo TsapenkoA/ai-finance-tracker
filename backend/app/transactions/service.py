@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from datetime import datetime
 from uuid import UUID
 from hashlib import sha256
 import json
@@ -128,6 +129,14 @@ class TransactionService:
             self.session.refresh(transaction)
         return transaction
 
-    def delete(self, transaction_id: UUID) -> None:
+    def delete(self, transaction_id: UUID, expected_updated_at: datetime | None = None) -> None:
         with self.session.begin():
-            self.repository.delete(self.get(transaction_id))
+            transaction = self.get(transaction_id, for_update=True)
+            if expected_updated_at is not None and transaction.updated_at != expected_updated_at:
+                raise ApiError(
+                    "transaction_conflict",
+                    "This transaction has changed in another tab. Nothing was deleted. "
+                    "Close this dialog and review the latest version before deleting.",
+                    status_code=409,
+                )
+            self.repository.delete(transaction)

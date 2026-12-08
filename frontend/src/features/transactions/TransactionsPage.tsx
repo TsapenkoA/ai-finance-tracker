@@ -157,12 +157,15 @@ export function TransactionsPage({ active = true }: { active?: boolean }) {
 
   function confirmDelete() {
     if (!deleting) return;
-    remove.mutate(deleting.id, {
-      onSuccess: () => {
-        setDeleting(null);
-        setNotice("Transaction deleted.");
+    remove.mutate(
+      { id: deleting.id, expectedUpdatedAt: deleting.updated_at },
+      {
+        onSuccess: () => {
+          setDeleting(null);
+          setNotice("Transaction deleted.");
+        },
       },
-    });
+    );
   }
 
   async function parseWithAI() {

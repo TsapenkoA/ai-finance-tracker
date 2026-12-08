@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
+from pydantic import AwareDatetime
 
 from app.db.session import get_session, read_snapshot
 from app.transactions.domain import CATEGORIES
@@ -68,6 +69,10 @@ def update_transaction(transaction_id: UUID, data: TransactionUpdate, service: S
 
 
 @router.delete("/transactions/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_transaction(transaction_id: UUID, service: Service):
-    service.delete(transaction_id)
+def delete_transaction(
+    transaction_id: UUID,
+    service: Service,
+    expected_updated_at: Annotated[AwareDatetime | None, Query()] = None,
+):
+    service.delete(transaction_id, expected_updated_at)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

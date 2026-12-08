@@ -50,12 +50,13 @@ export function useTransactions(
 
 export function useTransactionMutations() {
   const queryClient = useQueryClient();
-  const refresh = () =>
-    Promise.all(
+  const refresh = () => {
+    void Promise.all(
       ["transactions", "dashboard", "analytics"].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     );
+  };
   const save = useMutation({
     networkMode: "always",
     mutationFn: ({
@@ -81,8 +82,18 @@ export function useTransactionMutations() {
   });
   const remove = useMutation({
     networkMode: "always",
-    mutationFn: deleteTransaction,
+    mutationFn: ({
+      id,
+      expectedUpdatedAt,
+    }: {
+      id: string;
+      expectedUpdatedAt: string;
+    }) => deleteTransaction(id, expectedUpdatedAt),
     onSuccess: refresh,
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "transaction_conflict")
+        refresh();
+    },
   });
   const confirm = useMutation({
     networkMode: "always",

@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { useRef } from "react";
 
 import { errorMessage } from "../../../api/client";
 import type { Transaction } from "../../../api/types";
@@ -22,12 +23,18 @@ export function DeleteDialog({
   onCancel,
   fallbackFocus,
 }: DeleteDialogProps) {
+  const returnFocus = useRef<HTMLElement | null>(null);
+  function cancel() {
+    returnFocus.current = null;
+    onCancel();
+  }
   return (
     <Dialog
       title="Delete transaction?"
       canClose={!pending}
-      onClose={onCancel}
+      onClose={cancel}
       fallbackFocus={fallbackFocus}
+      returnFocus={returnFocus}
     >
       <p className="delete-description">
         Delete <strong>{transaction.description}</strong> (
@@ -43,7 +50,7 @@ export function DeleteDialog({
           type="button"
           className="button button-secondary"
           disabled={pending}
-          onClick={onCancel}
+          onClick={cancel}
           data-dialog-focus
         >
           Cancel
@@ -52,7 +59,10 @@ export function DeleteDialog({
           type="button"
           className="button button-danger"
           disabled={pending}
-          onClick={onConfirm}
+          onClick={() => {
+            returnFocus.current = fallbackFocus.current;
+            onConfirm();
+          }}
         >
           {pending ? "Deleting…" : "Delete transaction"}
         </button>

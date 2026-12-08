@@ -79,9 +79,17 @@ export async function updateTransaction(
   }
 }
 
-export async function deleteTransaction(id: string) {
+export async function deleteTransaction(
+  id: string,
+  expectedUpdatedAt?: string,
+) {
+  const query = expectedUpdatedAt
+    ? `?${new URLSearchParams({ expected_updated_at: expectedUpdatedAt })}`
+    : "";
   try {
-    return await apiRequest<void>(`/transactions/${id}`, { method: "DELETE" });
+    return await apiRequest<void>(`/transactions/${id}${query}`, {
+      method: "DELETE",
+    });
   } catch (error) {
     if (
       error instanceof ApiError &&
