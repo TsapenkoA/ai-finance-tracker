@@ -1,4 +1,5 @@
-import { apiRequest, createOnce } from "./client";
+import { ApiError, apiRequest, createOnce } from "./client";
+import { formatUsd } from "../lib/currency";
 import type {
   Categories,
   Transaction,
@@ -32,13 +33,62 @@ export function createTransaction(data: TransactionInput) {
   return createOnce<Transaction>("/transactions", data);
 }
 
-export function updateTransaction(id: string, data: TransactionInput) {
-  return apiRequest<Transaction>(`/transactions/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(data),
-  });
+export async function updateTransaction(
+  id: string,
+  data: TransactionInput,
+  expectedUpdatedAt?: string,
+) {
+  try {
+    return await apiRequest<Transaction>(`/transactions/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ ...data, expected_updated_at: expectedUpdatedAt }),
+    });
+  } catch (error) {
+    if (
+      !(error instanceof ApiError) ||
+      error.status !== 409 ||
+      error.code !== "transaction_conflict"
+    )
+      throw error;
+    let current: Transaction;
+    try {
+      current = await apiRequest<Transaction>(`/transactions/${id}`, {
+        cache: "no-store",
+      });
+    } catch (verificationError) {
+      if (
+        verificationError instanceof ApiError &&
+        verificationError.status === 404
+      )
+        throw verificationError;
+      throw new ApiError(503, {
+        code: "update_status_unknown",
+        message:
+          "Could not verify the saved transaction. Keep this form open and try again.",
+      });
+    }
+    if (
+      current.type === data.type &&
+      current.date === data.date &&
+      current.category === data.category &&
+      current.description === data.description.trim() &&
+      formatUsd(current.amount) === formatUsd(data.amount.trim())
+    )
+      return current;
+    throw error;
+  }
 }
 
-export function deleteTransaction(id: string) {
-  return apiRequest<void>(`/transactions/${id}`, { method: "DELETE" });
+export async function deleteTransaction(id: string) {
+  try {
+    return await apiRequest<void>(`/transactions/${id}`, { method: "DELETE" });
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      error.status === 404 &&
+      error.code === "transaction_not_found"
+    )
+      return;
+    throw error;
+  }
 }

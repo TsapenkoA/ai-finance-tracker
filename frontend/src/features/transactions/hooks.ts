@@ -15,6 +15,7 @@ import {
   updateTransaction,
 } from "../../api/transactions";
 import type { TransactionFilters, TransactionInput } from "../../api/types";
+import { ApiError, RecoveredCreationError } from "../../api/client";
 
 export function useCategories() {
   return useQuery({
@@ -29,6 +30,7 @@ export function useTransactions(
   page: number,
   limit: number,
   sort: "asc" | "desc",
+  enabled = true,
 ) {
   const [search, setSearch] = useState(filters.q);
   useEffect(() => {
@@ -37,6 +39,7 @@ export function useTransactions(
   }, [filters.q]);
   const queryFilters = { ...filters, q: search };
   const query = useQuery({
+    enabled,
     queryKey: ["transactions", queryFilters, page, limit, sort],
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
@@ -54,17 +57,40 @@ export function useTransactionMutations() {
       ),
     );
   const save = useMutation({
-    mutationFn: ({ id, data }: { id?: string; data: TransactionInput }) =>
-      id ? updateTransaction(id, data) : createTransaction(data),
+    networkMode: "always",
+    mutationFn: ({
+      id,
+      data,
+      expectedUpdatedAt,
+    }: {
+      id?: string;
+      data: TransactionInput;
+      expectedUpdatedAt?: string;
+    }) =>
+      id
+        ? updateTransaction(id, data, expectedUpdatedAt)
+        : createTransaction(data),
     onSuccess: refresh,
+    onError: (error) => {
+      if (
+        error instanceof RecoveredCreationError ||
+        (error instanceof ApiError && error.code === "transaction_conflict")
+      )
+        return refresh();
+    },
   });
   const remove = useMutation({
+    networkMode: "always",
     mutationFn: deleteTransaction,
     onSuccess: refresh,
   });
   const confirm = useMutation({
+    networkMode: "always",
     mutationFn: confirmTransaction,
     onSuccess: refresh,
+    onError: (error) => {
+      if (error instanceof RecoveredCreationError) return refresh();
+    },
   });
   return { save, remove, confirm };
 }

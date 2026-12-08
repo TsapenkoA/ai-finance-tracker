@@ -99,7 +99,7 @@ for (const message of [
         headers: {
           "access-control-allow-origin": "*",
           "access-control-allow-methods": "POST,OPTIONS",
-          "access-control-allow-headers": "Content-Type",
+          "access-control-allow-headers": "Content-Type, X-Timezone-Offset",
         },
         body: JSON.stringify({ message }),
       }),

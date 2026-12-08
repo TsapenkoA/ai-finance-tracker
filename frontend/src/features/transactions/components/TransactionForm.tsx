@@ -74,6 +74,13 @@ export function TransactionForm({
         }),
   });
   const type = watch("type");
+  useEffect(() => {
+    if (transaction && initialValues) {
+      for (const field of fieldNames)
+        setValue(field, initialValues[field], { shouldDirty: true });
+      setFocus("description");
+    }
+  }, [transaction, initialValues, setValue, setFocus]);
   const blocker = useBlocker(isDirty || isSubmitting);
   useBeforeUnload((event) => {
     if (isDirty || isSubmitting) {

@@ -27,7 +27,7 @@ test("desktop navigation keeps the same shell, title alignment and financial car
     const headers = {
       "access-control-allow-origin": "*",
       "access-control-allow-methods": "POST,OPTIONS",
-      "access-control-allow-headers": "Content-Type",
+      "access-control-allow-headers": "Content-Type, X-Timezone-Offset",
     };
     if (route.request().method() === "OPTIONS")
       return route.fulfill({ status: 204, headers });
@@ -150,10 +150,9 @@ test("desktop filters and row menus remain reachable without crowding the table"
   const filters = page.getByRole("button", { name: "Filters", exact: true });
   const search = page.getByRole("textbox", { name: "Search transactions" });
   const sort = page.getByRole("button", { name: /^Sort by date/ });
-  expect((await page.locator(".transaction-search").boundingBox())!.y).toBeCloseTo(
-    (await sort.boundingBox())!.y,
-    -1,
-  );
+  expect(
+    (await page.locator(".transaction-search").boundingBox())!.y,
+  ).toBeCloseTo((await sort.boundingBox())!.y, -1);
   await expect(
     page.getByRole("combobox", { name: "Type", exact: true }),
   ).toBeHidden();

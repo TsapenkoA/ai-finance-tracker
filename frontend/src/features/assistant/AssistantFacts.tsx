@@ -95,13 +95,18 @@ export function AssistantVisual({ response }: { response: AssistantResponse }) {
 export function DataUsed({ response }: { response: AssistantResponse }) {
   const { dashboard, comparison, comparison_totals, facts, captured_at } =
     response.data_used;
+  const transactionCount =
+    (dashboard?.total_transactions ?? 0) +
+    (comparison && comparison.compare_to !== dashboard?.month
+      ? (comparison_totals?.total_transactions ?? 0)
+      : 0);
   return (
     <details className="assistant-data-used">
       <summary>
         <Icon name="database" />
         <span>
           Data used
-          {dashboard ? ` · ${dashboard.total_transactions} transactions` : ""}
+          {dashboard ? ` · ${transactionCount} transactions` : ""}
         </span>
       </summary>
       <div>

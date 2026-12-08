@@ -8,6 +8,7 @@ interface DialogProps extends PropsWithChildren {
   canClose: boolean;
   onClose: () => void;
   fallbackFocus: RefObject<HTMLElement | null>;
+  returnFocus?: RefObject<HTMLElement | null>;
 }
 
 export function Dialog({
@@ -16,6 +17,7 @@ export function Dialog({
   canClose,
   onClose,
   fallbackFocus,
+  returnFocus,
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -36,16 +38,17 @@ export function Dialog({
     dialog.querySelector<HTMLElement>("[data-dialog-focus]")?.focus();
     return () => {
       dialog.close();
+      const target = returnFocus?.current ?? previousFocus;
       if (
-        previousFocus instanceof HTMLElement &&
-        previousFocus !== document.body &&
-        previousFocus.isConnected &&
-        !previousFocus.matches(":disabled")
+        target instanceof HTMLElement &&
+        target !== document.body &&
+        target.isConnected &&
+        !target.matches(":disabled")
       )
-        previousFocus.focus();
+        target.focus();
       else fallbackFocus.current?.focus();
     };
-  }, [fallbackFocus]);
+  }, [fallbackFocus, returnFocus]);
 
   return (
     <dialog

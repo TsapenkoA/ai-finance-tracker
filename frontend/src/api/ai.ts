@@ -47,10 +47,10 @@ export interface ParsedTransaction {
   message: string | null;
 }
 
-export function parseTransaction(text: string) {
+export function parseTransaction(text: string, signal?: AbortSignal) {
   return apiRequest<ParsedTransaction>(
     "/ai/parse",
-    { method: "POST", body: JSON.stringify({ text }) },
+    { method: "POST", body: JSON.stringify({ text }), signal },
     70_000,
   );
 }

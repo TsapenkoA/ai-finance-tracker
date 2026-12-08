@@ -55,7 +55,7 @@ async function setup(page: Page) {
   await page.route("**/api/v1/assistant", async (route) => {
     const headers = {
       "access-control-allow-origin": "*",
-      "access-control-allow-headers": "Content-Type",
+      "access-control-allow-headers": "Content-Type, X-Timezone-Offset",
       "access-control-allow-methods": "POST,OPTIONS",
     };
     if (route.request().method() === "OPTIONS")
@@ -311,5 +311,57 @@ test("renders comparison figures from the response snapshot", async ({
   await expect(page.locator(".comparison-chart")).toHaveAttribute(
     "aria-label",
     /September 2026.*October 2026/,
+  );
+});
+
+test("an empty target month keeps the comparison and counts the base records in Data used", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  state.result.period = "2027-02";
+  state.result.answer =
+    "Period: February 2027. Expenses were $0.00 compared with $1,350.50 in October 2026, a change of -100.0%.";
+  state.result.data_used.intent = "comparison";
+  state.result.data_used.dashboard = {
+    ...dashboard,
+    month: "2027-02",
+    total_income: "0.00",
+    total_expenses: "0.00",
+    balance: "0.00",
+    total_transactions: 0,
+    expense_transactions: 0,
+    categories: [],
+  };
+  state.result.data_used.comparison = {
+    month: "2027-02",
+    compare_to: "2026-10",
+    current: "0.00",
+    previous: "1350.50",
+    difference: "-1350.50",
+    change_percent: "-100.0",
+    categories: [],
+  };
+  state.result.data_used.comparison_totals = {
+    total_income: "3000.00",
+    total_expenses: "1350.50",
+    balance: "1649.50",
+    total_transactions: 5,
+    expense_transactions: 4,
+  };
+  await page.goto("/assistant");
+  await page
+    .getByRole("textbox", { name: "Your question" })
+    .fill("Compare February 2027 with October 2026.");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.locator(".assistant-answer")).toContainText("-100.0%");
+  await expect(page.locator(".assistant-comparison")).toContainText(
+    "$1,350.50",
+  );
+  await expect(page.locator(".assistant-data-used summary")).toHaveText(
+    /Data used.*5 transactions/,
+  );
+  await page.locator(".assistant-data-used summary").click();
+  await expect(page.locator(".assistant-data-used")).toContainText(
+    "October 2026",
   );
 });

@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { useSessionState } from "../../lib/useSessionState";
 import { QueryStatus, useOnline } from "../../components/feedback/QueryStatus";
 
-import { errorMessage } from "../../api/client";
+import { errorMessage, RecoveredCreationError } from "../../api/client";
 import { parseTransaction } from "../../api/ai";
 import type {
   Transaction,
@@ -30,7 +30,7 @@ import {
 } from "./hooks";
 import { emptyFilters, filterSchema } from "./schemas";
 
-export function TransactionsPage() {
+export function TransactionsPage({ active = true }: { active?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useSessionState("fintrack-filters", {
     ...emptyFilters,
@@ -43,7 +43,7 @@ export function TransactionsPage() {
   );
   const online = useOnline();
   useEffect(() => {
-    if (!searchParams.has("category")) return;
+    if (!active || !searchParams.has("category")) return;
     const parsed = filterSchema.safeParse({
       ...emptyFilters,
       ...Object.fromEntries(searchParams),
@@ -59,22 +59,28 @@ export function TransactionsPage() {
         { replace: true },
       );
     }
-  }, [searchParams, setFilters, setPage, setSearchParams]);
-  const [editor, setEditor] = useState<{ transaction?: Transaction } | null>(
-    null,
-  );
+  }, [active, searchParams, setFilters, setPage, setSearchParams]);
+  const [editor, setEditor] = useState<{
+    transaction?: Transaction;
+    initialValues?: TransactionInput;
+  } | null>(null);
   const [deleting, setDeleting] = useState<Transaction | null>(null);
-  const [aiText, setAiText] = useState("");
-  const [aiMessage, setAiMessage] = useState("");
+  const [aiText, setAiText] = useSessionState("fintrack-ai-text", "");
+  const [aiMessage, setAiMessage] = useSessionState("fintrack-ai-message", "");
   const [aiPending, setAiPending] = useState(false);
   const aiPendingRef = useRef(false);
-  const [aiDraft, setAiDraft] = useState<TransactionInput | null>(null);
+  const parseController = useRef<AbortController | null>(null);
+  useEffect(() => () => parseController.current?.abort(), []);
+  const [aiDraft, setAiDraft] = useSessionState<TransactionInput | null>(
+    "fintrack-ai-draft",
+    null,
+  );
   const aiInput = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
   const categories = useCategories();
   useEffect(() => {
-    if (searchParams.get("new") === "1" && categories.data) {
+    if (active && searchParams.get("new") === "1" && categories.data) {
       setEditor({});
       setSearchParams(
         (params) => {
@@ -84,8 +90,14 @@ export function TransactionsPage() {
         { replace: true },
       );
     }
-  }, [categories.data, searchParams, setSearchParams]);
-  const transactions = useTransactions(filters, page, limit, sort);
+  }, [active, categories.data, searchParams, setSearchParams]);
+  useEffect(() => {
+    if (!active) {
+      setEditor(null);
+      setDeleting(null);
+    }
+  }, [active]);
+  const transactions = useTransactions(filters, page, limit, sort, active);
   const { save, remove, confirm } = useTransactionMutations();
   const data = transactions.data;
   const filtered = Object.values(filters).some(Boolean);
@@ -123,7 +135,20 @@ export function TransactionsPage() {
   }
 
   async function saveTransaction(input: TransactionInput) {
-    await save.mutateAsync({ id: editor?.transaction?.id, data: input });
+    try {
+      await save.mutateAsync({
+        id: editor?.transaction?.id,
+        data: input,
+        expectedUpdatedAt: editor?.transaction?.updated_at,
+      });
+    } catch (error) {
+      if (!(error instanceof RecoveredCreationError)) throw error;
+      setEditor({
+        transaction: error.transaction as Transaction,
+        initialValues: input,
+      });
+      return;
+    }
     setEditor(null);
     setNotice(
       editor?.transaction ? "Transaction updated." : "Transaction added.",
@@ -147,25 +172,55 @@ export function TransactionsPage() {
     setAiMessage("");
     setNotice("");
     confirm.reset();
+    const controller = new AbortController();
+    parseController.current = controller;
     try {
-      const result = await parseTransaction(aiText.trim());
+      const result = await parseTransaction(aiText.trim(), controller.signal);
+      if (controller.signal.aborted || parseController.current !== controller)
+        return;
       setAiDraft({ ...result.draft, amount: result.draft.amount ?? "" });
       setAiMessage(result.message ?? "");
     } catch (error) {
-      setAiMessage(errorMessage(error));
+      if (!controller.signal.aborted && parseController.current === controller)
+        setAiMessage(errorMessage(error));
     } finally {
-      aiPendingRef.current = false;
-      setAiPending(false);
+      if (parseController.current === controller) {
+        parseController.current = null;
+        aiPendingRef.current = false;
+        setAiPending(false);
+      }
     }
   }
 
+  function cancelParsing() {
+    parseController.current?.abort();
+    parseController.current = null;
+    aiPendingRef.current = false;
+    setAiPending(false);
+    setAiMessage("Parsing cancelled. You can add a transaction manually.");
+  }
+
   async function confirmWithAI(input: TransactionInput) {
-    await confirm.mutateAsync(input);
+    try {
+      await confirm.mutateAsync(input);
+    } catch (error) {
+      if (!(error instanceof RecoveredCreationError)) throw error;
+      setAiDraft(null);
+      setAiText("");
+      setAiMessage("");
+      setEditor({
+        transaction: error.transaction as Transaction,
+        initialValues: input,
+      });
+      return;
+    }
     setAiDraft(null);
     setAiText("");
     setAiMessage("");
     setNotice("Transaction added.");
   }
+
+  if (!active) return null;
 
   return (
     <section className="transactions-page">
@@ -234,16 +289,25 @@ export function TransactionsPage() {
             }
           />
           <button
-            type="submit"
+            type={aiPending ? "button" : "submit"}
             className="button button-primary"
-            disabled={!aiText.trim() || aiPending || !categories.data}
+            disabled={!aiPending && (!aiText.trim() || !categories.data)}
             aria-busy={aiPending}
+            aria-label={aiPending ? "Cancel parsing" : "Parse"}
+            onClick={
+              aiPending
+                ? (event) => {
+                    event.preventDefault();
+                    cancelParsing();
+                  }
+                : undefined
+            }
           >
             <Icon
               name={aiPending ? "loader" : "assistant"}
               className={aiPending ? "spinner" : undefined}
             />
-            {aiPending ? "Parsing…" : "Parse"}
+            {aiPending ? "Cancel" : "Parse"}
           </button>
         </div>
         {aiMessage && !aiDraft && (
@@ -317,8 +381,16 @@ export function TransactionsPage() {
           onClose={() => setEditor(null)}
           fallbackFocus={addButton}
         >
+          {editor.initialValues && (
+            <p role="status">
+              The earlier save succeeded. Review your changes and save them to
+              the existing transaction.
+            </p>
+          )}
           <TransactionForm
+            key={editor.transaction?.id ?? "new"}
             transaction={editor.transaction}
+            initialValues={editor.initialValues}
             categories={categories.data}
             onSave={saveTransaction}
             onCancel={() => setEditor(null)}
@@ -344,6 +416,7 @@ export function TransactionsPage() {
             setAiMessage("");
           }}
           fallbackFocus={aiInput}
+          returnFocus={aiInput}
         >
           {aiMessage && <p role="status">{aiMessage}</p>}
           <TransactionForm

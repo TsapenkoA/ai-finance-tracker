@@ -3,9 +3,10 @@ import { Outlet, useLocation } from "react-router-dom";
 
 import { Header } from "./Header";
 import { AssistantPage } from "../../features/assistant/AssistantPage";
+import { TransactionsPage } from "../../features/transactions/TransactionsPage";
 
 export function AppLayout() {
-  const path = useLocation().pathname;
+  const path = useLocation().pathname.replace(/\/+$/, "") || "/";
   const isTransactions = path === "/transactions";
   const isDashboard = path === "/";
   const isAssistant = path === "/assistant";
@@ -54,6 +55,9 @@ export function AppLayout() {
       <Header showConnection={isAssistant} />
       <main id="main" className="main-content" tabIndex={-1}>
         <Outlet />
+        <div hidden={!isTransactions}>
+          <TransactionsPage active={isTransactions} />
+        </div>
         <div hidden={!isAssistant} className="assistant-route">
           <AssistantPage active={isAssistant} />
         </div>

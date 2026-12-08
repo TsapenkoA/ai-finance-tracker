@@ -103,7 +103,10 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useSessionState(
+    "fintrack-assistant-question",
+    "",
+  );
   const [turns, setTurns] = useState<Turn[]>(restoreTurns);
   const [pending, setPending] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -116,12 +119,17 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
   const history = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   useEffect(() => {
-    if (mobile && !question) {
-      document
-        .getElementById("assistant-question")
-        ?.style.removeProperty("height");
+    if (!mobile || !active) return;
+    const input = document.getElementById(
+      "assistant-question",
+    ) as HTMLTextAreaElement | null;
+    if (!input) return;
+    if (!question) input.style.removeProperty("height");
+    else {
+      input.style.height = "36px";
+      input.style.height = `${Math.min(input.scrollHeight, 96)}px`;
     }
-  }, [mobile, question]);
+  }, [mobile, question, active]);
   useEffect(() => {
     try {
       sessionStorage.setItem(sessionKey, JSON.stringify(turns));
@@ -338,7 +346,7 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
             {turns.map((turn) => (
               <div className="assistant-turn" key={turn.id}>
                 <div className="assistant-question">
-                  <p>{turn.question}</p>
+                  <p dir="auto">{turn.question}</p>
                   <span>
                     {monthLabel(turn.response?.period ?? turn.period)}
                   </span>
@@ -361,20 +369,20 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
                     {turn.error && <p role="alert">{turn.error}</p>}
                     {turn.response && (
                       <>
-                        <p className="assistant-answer">
-                          {mobile
-                            ? turn.response.answer
-                                .split(
-                                  /([+\-?]?\$[\d,]+(?:\.\d{2})?|\b\d+(?:[.,]\d+)?%)/g,
-                                )
-                                .map((part, index) =>
-                                  index % 2 ? (
-                                    <strong key={index}>{part}</strong>
-                                  ) : (
-                                    part
-                                  ),
-                                )
-                            : turn.response.answer}
+                        <p className="assistant-answer" dir="auto">
+                          {turn.response.answer
+                            .split(
+                              /([+\-\u2212]?\$[\d,]+(?:\.\d{2})?|\b\d+(?:[.,]\d+)?%|\b\d{4}-\d{2}\b)/g,
+                            )
+                            .map((part, index) =>
+                              index % 2 ? (
+                                <bdi dir="ltr" key={index}>
+                                  {mobile ? <strong>{part}</strong> : part}
+                                </bdi>
+                              ) : (
+                                part
+                              ),
+                            )}
                         </p>
                         <AssistantVisual response={turn.response} />
                         <DataUsed response={turn.response} />

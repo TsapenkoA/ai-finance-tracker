@@ -138,7 +138,8 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
   const headers = {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
-    "access-control-allow-headers": "Content-Type, Idempotency-Key",
+    "access-control-allow-headers":
+      "Content-Type, Idempotency-Key, X-Timezone-Offset",
   };
   let nextId = 1000;
   const reply = (route: Route, body: unknown, status = 200) =>
@@ -275,6 +276,21 @@ export async function mockApi(page: Page, rows: Transaction[] = []) {
         total_expenses: sum("expense"),
         ...state.summary,
       });
+    }
+    if (method === "GET" && /\/transactions\/[^/]+$/.test(url.pathname)) {
+      const item = state.rows.find(
+        (row) => row.id === url.pathname.split("/").pop(),
+      );
+      return item
+        ? reply(route, item)
+        : reply(
+            route,
+            {
+              code: "transaction_not_found",
+              message: "Transaction not found.",
+            },
+            404,
+          );
     }
     if (method === "POST" || method === "PATCH") {
       if (url.pathname.endsWith("/ai/confirm") && state.holdConfirm)

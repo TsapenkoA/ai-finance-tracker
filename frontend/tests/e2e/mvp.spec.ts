@@ -30,7 +30,7 @@ test("manual CRUD refreshes all pages while earlier assistant answers remain sna
     const headers = {
       "access-control-allow-origin": "*",
       "access-control-allow-methods": "POST,OPTIONS",
-      "access-control-allow-headers": "Content-Type",
+      "access-control-allow-headers": "Content-Type, X-Timezone-Offset",
     };
     if (route.request().method() === "OPTIONS")
       return route.fulfill({ status: 204, headers });

@@ -2,14 +2,13 @@ import { createBrowserRouter, Link } from "react-router-dom";
 
 import { AppLayout } from "../components/layout/AppLayout";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
-import { TransactionsPage } from "../features/transactions/TransactionsPage";
 
 export const router = createBrowserRouter([
   {
     element: <AppLayout />,
     children: [
       { index: true, element: <DashboardPage /> },
-      { path: "transactions", element: <TransactionsPage /> },
+      { path: "transactions", element: null },
       { path: "assistant", element: null },
       {
         path: "*",
