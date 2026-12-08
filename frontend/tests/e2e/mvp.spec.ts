@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Dashboard } from "../../src/api/analytics";
-import { mockApi } from "./api";
+import { mockApi, openTransactionActions } from "./api";
 
 function financialSnapshot(amount: "0.00" | "5.00" | "7.25"): Dashboard {
   return {
@@ -99,6 +99,7 @@ test("manual CRUD refreshes all pages while earlier assistant answers remain sna
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.locator(".assistant-answer")).toContainText("-$5.00");
   await page.getByRole("link", { name: "Transactions", exact: true }).click();
+  await openTransactionActions(page, "Acceptance coffee");
   await page
     .getByRole("button", { name: "Edit Acceptance coffee", exact: true })
     .click();
@@ -123,6 +124,7 @@ test("manual CRUD refreshes all pages while earlier assistant answers remain sna
     "-$7.25",
   );
   await page.getByRole("link", { name: "Transactions", exact: true }).click();
+  await openTransactionActions(page, "Acceptance coffee");
   await page
     .getByRole("button", { name: "Delete Acceptance coffee", exact: true })
     .click();

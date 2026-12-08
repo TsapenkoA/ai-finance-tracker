@@ -85,14 +85,20 @@ test("shared shell supports keyboard navigation on every screen", async ({
   for (const [label, heading] of [
     ["Dashboard", "Dashboard"],
     ["Transactions", "Transactions"],
-    ["Assistant", "Finance Assistant"],
+    ["Assistant", "Assistant"],
   ]) {
     const link = navigation.getByRole("link", { name: label, exact: true });
     await link.focus();
     await page.keyboard.press("Enter");
     await expect(link).toHaveAttribute("aria-current", "page");
     await expect(
-      page.getByRole("heading", { name: heading, exact: true }),
+      page.getByRole("heading", {
+        name:
+          label === "Assistant" && testInfo.project.name === "mobile"
+            ? "Assistant"
+            : heading,
+        exact: true,
+      }),
     ).toBeVisible();
     if (label === "Transactions")
       await expect(page.locator(".transaction-row")).toHaveCount(2);

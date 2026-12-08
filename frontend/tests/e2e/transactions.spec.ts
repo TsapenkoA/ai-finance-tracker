@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { mockApi, transaction } from "./api";
+import {
+  mockApi,
+  transaction,
+  openFilters,
+  closeFilters,
+  openTransactionActions,
+} from "./api";
 
 test("deleting the last record on a page returns to an existing page with selection totals", async ({
   page,
@@ -14,6 +20,7 @@ test("deleting the last record on a page returns to an existing page with select
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.locator(".transaction-row")).toHaveCount(1);
   await expect(page.getByText("$255.00", { exact: true })).toBeVisible();
+  await openTransactionActions(page, "Coffee 1");
   await page
     .getByRole("button", { name: "Delete Coffee 1", exact: true })
     .click();
@@ -57,6 +64,7 @@ test("creates, edits and deletes transactions with refreshed results", async ({
   await expect(page.getByText("−$24.50", { exact: true })).toBeVisible();
   await expect(page.locator("time")).toHaveText("Oct 01, 2026");
 
+  await openTransactionActions(page, "Airport taxi");
   await page
     .getByRole("button", { name: "Edit Airport taxi", exact: true })
     .click();
@@ -79,6 +87,7 @@ test("creates, edits and deletes transactions with refreshed results", async ({
     api.requests.find((request) => request.method === "PATCH")?.body,
   ).not.toHaveProperty("source");
 
+  await openTransactionActions(page, "October salary");
   await page
     .getByRole("button", { name: "Delete October salary", exact: true })
     .click();
@@ -93,6 +102,7 @@ test("creates, edits and deletes transactions with refreshed results", async ({
   ).toHaveLength(0);
   await confirmation.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByText("October salary", { exact: true })).toBeVisible();
+  await openTransactionActions(page, "October salary");
   await page
     .getByRole("button", { name: "Delete October salary", exact: true })
     .click();
@@ -165,7 +175,7 @@ test("applies filters, rejects reversed dates and resets pagination", async ({
     }),
   ]);
   await page.goto("/transactions");
-  const filters = page.getByRole("form", { name: "Filter transactions" });
+  const filters = await openFilters(page);
   await filters.getByRole("combobox", { name: "Type", exact: true }).click();
   await filters.getByRole("option", { name: "Income", exact: true }).click();
   await filters
@@ -183,7 +193,7 @@ test("applies filters, rejects reversed dates and resets pagination", async ({
   await filters.getByRole("button", { name: "Apply dates" }).click();
   await expect(page.locator(".transaction-row")).toHaveCount(1);
   await expect(
-    page.getByRole("button", { name: "Edit Salary", exact: true }),
+    page.locator(".description-content").getByText("Salary", { exact: true }),
   ).toBeVisible();
   await expect
     .poll(
@@ -215,11 +225,12 @@ test("navigates numbered pages and retains filters", async ({ page }) => {
     Array.from({ length: 70 }, (_, index) => transaction(index + 1)),
   );
   await page.goto("/transactions");
-  const filters = page.getByRole("form", { name: "Filter transactions" });
+  const filters = await openFilters(page);
   await filters
     .getByRole("combobox", { name: "Category", exact: true })
     .click();
   await filters.getByRole("option", { name: "Food", exact: true }).click();
+  await closeFilters(page);
   await expect(page.locator(".transaction-row")).toHaveCount(50);
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.locator(".transaction-row")).toHaveCount(20);
@@ -301,6 +312,7 @@ test("keeps a failed delete in the dialog until retry succeeds", async ({
   const api = await mockApi(page, [transaction(1)]);
   api.deleteFails = true;
   await page.goto("/transactions");
+  await openTransactionActions(page, "Coffee 1");
   await page
     .getByRole("button", { name: "Delete Coffee 1", exact: true })
     .click();
@@ -326,6 +338,7 @@ test("supports keyboard submission, focus containment and Escape", async ({
 }) => {
   await mockApi(page, [transaction(1)]);
   await page.goto("/transactions");
+  await openTransactionActions(page, "Coffee 1");
   const edit = page.getByRole("button", { name: "Edit Coffee 1", exact: true });
   await edit.focus();
   await page.keyboard.press("Enter");
@@ -342,8 +355,11 @@ test("supports keyboard submission, focus containment and Escape", async ({
     dialog.getByRole("button", { name: "Save changes" }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(edit).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Actions for Coffee 1", exact: true }),
+  ).toBeFocused();
+  await openTransactionActions(page, "Coffee 1");
+  await edit.press("Enter");
   dialog = page.getByRole("dialog");
   await page.keyboard.press("ArrowRight");
   await expect(
@@ -369,6 +385,7 @@ test("supports keyboard submission, focus containment and Escape", async ({
   await expect(
     page.getByText("Transaction updated.", { exact: true }),
   ).toBeVisible();
+  await openTransactionActions(page, "Coffee 1");
   await page
     .getByRole("button", { name: "Delete Coffee 1", exact: true })
     .focus();
@@ -430,6 +447,7 @@ test("editor shows an English date and closes with focus restored", async ({
 }, testInfo) => {
   await mockApi(page, [transaction(1)]);
   await page.goto("/transactions");
+  await openTransactionActions(page, "Coffee 1");
   const edit = page.getByRole("button", { name: "Edit Coffee 1", exact: true });
   await edit.click();
   const dialog = page.getByRole("dialog");
@@ -447,5 +465,7 @@ test("editor shows an English date and closes with focus restored", async ({
     .getByRole("button", { name: "Close dialog", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
-  await expect(edit).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Actions for Coffee 1", exact: true }),
+  ).toBeFocused();
 });

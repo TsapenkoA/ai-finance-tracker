@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { mockApi, transaction } from "./api";
+import {
+  mockApi,
+  transaction,
+  openFilters,
+  closeFilters,
+  openTransactionActions,
+} from "./api";
 
 test("keeps all transaction details and actions visible on narrow screens", async ({
   page,
@@ -40,6 +46,7 @@ test("keeps all transaction details and actions visible on narrow screens", asyn
         ),
       ),
     ).toBe(true);
+    await openTransactionActions(page, "Coffee 1");
     await expect(
       page.getByRole("button", { name: "Edit Coffee 1", exact: true }),
     ).toBeVisible();
@@ -47,6 +54,7 @@ test("keeps all transaction details and actions visible on narrow screens", asyn
       page.getByRole("button", { name: "Delete Coffee 1", exact: true }),
     ).toBeVisible();
   }
+  await openTransactionActions(page, "Coffee 1");
   await page
     .getByRole("button", { name: "Edit Coffee 1", exact: true })
     .click();
@@ -125,11 +133,12 @@ test("renders the five-column Transactions layout", async ({
   };
   await page.goto("/transactions");
   await expect(page.getByRole("link", { name: "FinTrack home" })).toBeVisible();
-  const filters = page.getByRole("form", { name: "Filter transactions" });
+  const filters = await openFilters(page);
   await filters.getByRole("button", { name: /^Date range/ }).click();
   await filters.getByLabel("From", { exact: true }).fill("2026-10-01");
   await filters.getByLabel("To", { exact: true }).fill("2026-10-31");
   await filters.getByRole("button", { name: "Apply dates" }).click();
+  await closeFilters(page);
   await expect(page.locator(".transaction-row")).toHaveCount(9);
   await expect(page.locator(".cell-date time").first()).toHaveText(
     "Oct 24, 2026",
@@ -194,7 +203,9 @@ test("search shortcut, sorting and AI availability message work", async ({
   await search.fill("Coffee 1");
   await expect(page.locator(".transaction-row")).toHaveCount(11);
   await expect(page.getByText("Showing 1–11 of 11 transactions")).toBeVisible();
+  await openFilters(page);
   await page.getByRole("button", { name: /^Sort by date/ }).click();
+  await closeFilters(page);
   await expect(
     page.locator(".transaction-row").first().locator(".description-content"),
   ).toHaveText("Coffee 1");
@@ -231,6 +242,7 @@ test("custom selects support keyboard selection, Escape and outside click", asyn
   await mockApi(page, [transaction(1)]);
   await page.goto("/transactions");
   await expect(page.locator(".transaction-row")).toHaveCount(1);
+  await openFilters(page);
   const type = page.getByRole("combobox", { name: "Type", exact: true });
   await type.focus();
   await page.keyboard.press("Enter");
@@ -245,9 +257,15 @@ test("custom selects support keyboard selection, Escape and outside click", asyn
   await expect(type).toHaveAttribute("aria-expanded", "false");
   await type.click();
   await page
-    .getByRole("heading", { name: "Transactions", exact: true })
+    .getByRole("heading", {
+      name: page.viewportSize()!.width < 768 ? "Filters" : "Transactions",
+      exact: true,
+    })
     .click();
-  await expect(type).toHaveAttribute("aria-expanded", "false");
+  if (page.viewportSize()!.width < 768)
+    await expect(type).toHaveAttribute("aria-expanded", "false");
+  else await expect(type).toBeHidden();
+  await closeFilters(page);
   await page
     .getByRole("button", { name: "Add transaction", exact: true })
     .click();

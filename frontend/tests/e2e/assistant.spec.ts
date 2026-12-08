@@ -2,7 +2,12 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { AssistantResponse } from "../../src/api/ai";
 import type { Dashboard } from "../../src/api/analytics";
-import { mockApi } from "./api";
+import {
+  mockApi,
+  openSuggestions,
+  openContext,
+  closeAssistantSheet,
+} from "./api";
 
 const dashboard: Dashboard = {
   month: "2026-10",
@@ -77,8 +82,11 @@ test("renders chat, context, category facts, collapsed provenance and copy actio
   const state = await setup(page);
   await page.goto("/assistant");
   await expect(
-    page.getByRole("heading", { name: "Finance Assistant" }),
+    page.getByRole("heading", {
+      name: "Assistant",
+    }),
   ).toBeVisible();
+  await openSuggestions(page);
   await page
     .getByRole("button", {
       name: "Where did most of my money go this month?",
@@ -88,9 +96,11 @@ test("renders chat, context, category facts, collapsed provenance and copy actio
   const answer = page.locator(".assistant-answer");
   await expect(answer).toHaveText(response.answer);
   await expect(page.locator(".assistant-category")).toHaveCount(3);
+  await openContext(page);
   await expect(
     page.getByRole("complementary", { name: "Financial context" }),
   ).toContainText("$1,649.50");
+  await closeAssistantSheet(page);
   const details = page.locator(".assistant-data-used");
   await expect(details).not.toHaveAttribute("open");
   await details.locator("summary").click();
@@ -145,7 +155,7 @@ test("renders chat, context, category facts, collapsed provenance and copy actio
 
 test("keeps answers and Data used unchanged across periods, new questions and navigation", async ({
   page,
-}) => {
+}, testInfo) => {
   const state = await setup(page);
   await page.goto("/assistant");
   const input = page.getByRole("textbox", { name: "Your question" });
@@ -156,12 +166,14 @@ test("keeps answers and Data used unchanged across periods, new questions and na
     .getByRole("button", { name: /^Period for new questions:/ })
     .click();
   await page.getByRole("button", { name: "Nov", exact: true }).click();
+  await openContext(page);
   await expect(
     page.getByRole("complementary", { name: "Financial context" }),
   ).toContainText("November 2026");
   await expect(
     page.getByRole("complementary", { name: "Financial context" }),
   ).not.toContainText("$1,350.50");
+  await closeAssistantSheet(page);
   state.result = structuredClone(response);
   state.result.answer = "Period: November 2026. The balance was $100.00.";
   state.result.period = "2026-11";
@@ -185,6 +197,7 @@ test("keeps answers and Data used unchanged across periods, new questions and na
   await expect(
     page.getByRole("complementary", { name: "Financial context" }),
   ).toContainText("October 2026");
+  await closeAssistantSheet(page);
   await page.getByRole("link", { name: "Transactions", exact: true }).click();
   await page.getByRole("link", { name: "Assistant", exact: true }).click();
   await expect(page.locator(".assistant-answer").first()).toHaveText(
@@ -284,6 +297,7 @@ test("renders comparison figures from the response snapshot", async ({
     ],
   };
   await page.goto("/assistant");
+  await openSuggestions(page);
   await page
     .getByRole("button", {
       name: "How does this month compare to last month?",

@@ -1,6 +1,62 @@
 import type { Page, Route } from "@playwright/test";
 import type { Comparison, Dashboard } from "../../src/api/analytics";
 
+export async function openFilters(page: Page) {
+  if (page.viewportSize()!.width < 768) {
+    const sheet = page.getByRole("dialog", { name: "Filters", exact: true });
+    if (!(await sheet.isVisible()))
+      await page.getByRole("button", { name: "Filters", exact: true }).click();
+    return sheet;
+  }
+  const trigger = page.getByRole("button", { name: "Filters", exact: true });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+  return page.getByRole("form", { name: "Filter transactions" });
+}
+
+export async function closeFilters(page: Page) {
+  if (
+    await page.getByRole("dialog", { name: "Filters", exact: true }).isVisible()
+  )
+    await page.getByRole("button", { name: "Show transactions" }).click();
+  else {
+    const trigger = page.getByRole("button", { name: "Filters", exact: true });
+    if ((await trigger.getAttribute("aria-expanded")) === "true")
+      await trigger.click();
+  }
+}
+
+export async function openSuggestions(page: Page) {
+  if (page.viewportSize()!.width < 768)
+    await page
+      .getByRole("button", { name: "Suggested questions", exact: true })
+      .click();
+}
+
+export async function openContext(page: Page) {
+  if (page.viewportSize()!.width < 768)
+    await page
+      .getByRole("button", { name: "Financial context", exact: true })
+      .click();
+}
+
+export async function closeAssistantSheet(page: Page) {
+  const sheet = page.locator(".assistant-sheet");
+  if (await sheet.isVisible())
+    await sheet.getByRole("button", { name: "Close dialog" }).click();
+}
+
+export async function openTransactionActions(page: Page, description: string) {
+  {
+    const trigger = page.getByRole("button", {
+      name: `Actions for ${description}`,
+      exact: true,
+    });
+    if ((await trigger.getAttribute("aria-expanded")) !== "true")
+      await trigger.click();
+  }
+}
+
 import type {
   Transaction,
   TransactionInput,

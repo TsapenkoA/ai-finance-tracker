@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Comparison, Dashboard } from "../../src/api/analytics";
-import { mockApi, transaction } from "./api";
+import { mockApi, transaction, openTransactionActions } from "./api";
 
 const comparison: Comparison = {
   month: "2026-10",
@@ -84,7 +84,12 @@ test("renders reference totals, real chart points and responsive analysis", asyn
     page.getByRole("article", { name: "Total expenses", exact: true }),
   ).toContainText("$1,350.50");
   await expect(
-    page.getByText("4 expense transactions", { exact: true }),
+    page.getByText(
+      testInfo.project.name === "mobile"
+        ? "4 expenses"
+        : "4 expense transactions",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(page.locator(".balance-chart path")).toHaveCount(1);
   await expect(page.locator(".balance-chart polygon")).toHaveCount(0);
@@ -297,6 +302,7 @@ test("transaction changes refresh cached dashboard totals", async ({
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Transactions", exact: true })
     .click();
+  await openTransactionActions(page, "Coffee 1");
   await page
     .getByRole("button", { name: "Edit Coffee 1", exact: true })
     .click();
