@@ -41,6 +41,8 @@ import {
   Copy,
   SendHorizontal,
   Database,
+  Sun,
+  Moon,
 } from "lucide-react";
 import type { LucideProps } from "lucide-react";
 
@@ -87,6 +89,8 @@ const icons = {
   copy: Copy,
   send: SendHorizontal,
   database: Database,
+  sun: Sun,
+  moon: Moon,
 };
 export type IconName = keyof typeof icons;
 export const categoryIcons: Record<string, IconName> = {

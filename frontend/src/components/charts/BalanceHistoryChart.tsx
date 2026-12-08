@@ -63,7 +63,7 @@ export function BalanceHistoryChart({ points }: { points: BalancePoint[] }) {
               x2="600"
               y1={8 + index * 51}
               y2={8 + index * 51}
-              stroke="#e9ebef"
+              stroke="var(--theme-border, #e9ebef)"
               vectorEffect="non-scaling-stroke"
             />
           ))}
@@ -73,7 +73,7 @@ export function BalanceHistoryChart({ points }: { points: BalancePoint[] }) {
                 .map((point) => `${point.x},${point.y}`)
                 .join(" ")}
               fill="none"
-              stroke="#24804a"
+              stroke="var(--theme-chart, #24804a)"
               strokeWidth="2.5"
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -86,7 +86,7 @@ export function BalanceHistoryChart({ points }: { points: BalancePoint[] }) {
               cx={point.x}
               cy={point.y}
               r="2.5"
-              fill="#24804a"
+              fill="var(--theme-chart, #24804a)"
               data-date={points[index].date}
               data-balance={points[index].balance}
             >

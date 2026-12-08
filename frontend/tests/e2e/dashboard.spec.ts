@@ -110,17 +110,11 @@ test("renders reference totals, real chart points and responsive analysis", asyn
     const category = await row.locator(".spending-name").innerText();
     const stroke = await page
       .locator(`.spending-donut circle[data-category="${category.trim()}"]`)
-      .getAttribute("stroke");
+      .evaluate((element) => getComputedStyle(element).stroke);
     const barColor = await row
       .locator(".spending-track span")
-      .evaluate((element) => element.style.backgroundColor);
-    expect(
-      await page.evaluate((color) => {
-        const element = document.createElement("span");
-        element.style.color = color!;
-        return element.style.color;
-      }, stroke),
-    ).toBe(barColor);
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(stroke).toBe(barColor);
   }
   await expect(page.locator(".spending-category").first()).toContainText(
     "59.2%",

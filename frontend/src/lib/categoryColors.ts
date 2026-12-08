@@ -11,5 +11,6 @@ const categoryColors: Record<string, string> = {
 };
 
 export function categoryColor(category: string): string {
-  return categoryColors[category] ?? categoryColors.Other;
+  const key = category in categoryColors ? category : "Other";
+  return `var(--category-${key.toLowerCase()}, ${categoryColors[key]})`;
 }
