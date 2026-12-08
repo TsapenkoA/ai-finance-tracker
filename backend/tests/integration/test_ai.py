@@ -80,3 +80,27 @@ def test_manual_entry_works_when_ai_is_unavailable(client):
     assert (
         client.post("/api/v1/transactions", json=payload).json()["source"] == "manual"
     )
+
+
+def test_parse_receives_the_browser_calendar_context(client, monkeypatch):
+    from datetime import UTC, datetime
+    from app.ai import schemas
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 31, 23, 30, tzinfo=UTC).astimezone(tz)
+
+    class Model:
+        def parse(self, text, today):
+            assert today == date(2027, 1, 1)
+            return ModelResult.model_validate(RESULT | {"date": None})
+
+    monkeypatch.setattr(schemas, "datetime", FrozenDateTime)
+    client.app.dependency_overrides[get_client] = Model
+    response = client.post("/api/v1/ai/parse", json={"text": "Bought coffee today for $5"}, headers={"X-Timezone-Offset": "60"})
+    assert response.status_code == 200
+    assert response.json()["draft"]["date"] == "2027-01-01"
+    preflight = client.options("/api/v1/ai/parse", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-timezone-offset,content-type"})
+    assert preflight.status_code == 200
+    assert "x-timezone-offset" in preflight.headers["access-control-allow-headers"].lower()

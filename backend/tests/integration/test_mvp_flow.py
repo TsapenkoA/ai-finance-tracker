@@ -1,9 +1,6 @@
-import json
-
 from sqlalchemy.orm import Session
 
-from app.ai.assistant_facts import ENGLISH
-from app.ai.assistant_schemas import ModelAnswer, QuestionPlan
+from app.ai.assistant_schemas import QuestionPlan
 from app.ai.routes import get_client
 from app.ai.schemas import ModelResult
 from scripts.seed_reference import seed_reference
@@ -23,15 +20,9 @@ class FinanceModel:
                     "compare_to": None,
                     "category": None,
                     "language": "en",
-                    "templates": ENGLISH,
                 }
             )
-        return ModelAnswer(
-            sentences=[
-                {"fact_id": fact["id"], "text": fact["text"]}
-                for fact in json.loads(text)["facts"]
-            ]
-        )
+        raise AssertionError("Only question classification may call Gemini")
 
     def parse(self, text, today):
         return ModelResult.model_validate(

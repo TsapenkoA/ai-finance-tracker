@@ -1,10 +1,10 @@
 import calendar
 import re
-from collections import Counter
 from decimal import Decimal
 from langdetect import DetectorFactory, LangDetectException, detect
 
-from app.ai.assistant_schemas import Fact, LocalizedTemplates, ModelAnswer
+from app.ai.assistant_schemas import LocalizedTemplates
+from app.ai.assistant_locales import LOCALES
 
 ENGLISH = {
     "period": "Period: {period}.",
@@ -44,6 +44,24 @@ UK_MONTHS = (
 )
 
 MESSAGES = {
+    "ko": (
+        "기간", "총수입", "총지출", "잔액",
+        "이 기간에는 아직 거래 내역이 없습니다.",
+        "기록된 거래만 분석할 수 있습니다.",
+        "지금은 AI를 사용할 수 없습니다. 나중에 다시 시도해 주세요.",
+    ),
+    "ja": (
+        "期間", "収入合計", "支出合計", "残高",
+        "この期間の取引はまだありません。",
+        "記録された取引のみ分析できます。",
+        "現在AIを利用できません。もう一度お試しください。",
+    ),
+    "zh": (
+        "期间", "总收入", "总支出", "余额",
+        "该期间还没有交易记录。",
+        "我只能分析已记录的交易。",
+        "AI暂时不可用，请稍后重试。",
+    ),
     "de": (
         "Zeitraum",
         "Einnahmen",
@@ -108,9 +126,13 @@ MESSAGES = {
         "A IA está indisponível neste momento. Tente novamente.",
     ),
 }
+MESSAGES.update({language: values[:7] for language, values in LOCALES.items()})
 DetectorFactory.seed = 0
 
 ALL_TIME = {
+    "ko": "전체 기간",
+    "ja": "全期間",
+    "zh": "全部时间",
     "en": "All time",
     "uk": "весь час",
     "de": "Gesamter Zeitraum",
@@ -122,6 +144,9 @@ ALL_TIME = {
     "pt": "Todo o período",
 }
 NEW_EXPENSES = {
+    "ko": "신규",
+    "ja": "新規",
+    "zh": "新增",
     "en": "new",
     "uk": "нові витрати",
     "de": "neu",
@@ -132,6 +157,8 @@ NEW_EXPENSES = {
     "it": "nuovo",
     "pt": "novo",
 }
+ALL_TIME.update({language: values[7] for language, values in LOCALES.items()})
+NEW_EXPENSES.update({language: values[8] for language, values in LOCALES.items()})
 
 
 def normalize_language(language: str) -> str:
@@ -167,12 +194,6 @@ def local_templates(language: str) -> LocalizedTemplates:
     return LocalizedTemplates.model_validate(UKRAINIAN if language == "uk" else ENGLISH)
 
 
-def checked_templates(
-    templates: LocalizedTemplates, language: str
-) -> LocalizedTemplates:
-    return local_templates(language)
-
-
 def period_label(period: str, language: str) -> str:
     language = normalize_language(language)
     if period == "all":
@@ -184,15 +205,28 @@ def period_label(period: str, language: str) -> str:
     return f"{name} {year}"
 
 
+def period_clarification(language: str, templates: LocalizedTemplates) -> str:
+    language = normalize_language(language)
+    if language in LOCALES:
+        return LOCALES[language][9]
+    messages = {
+        "en": "Please specify the period as YYYY-MM.",
+        "uk": "Уточніть період у форматі YYYY-MM.",
+        "de": "Bitte gib den Zeitraum im Format YYYY-MM an.",
+        "fr": "Veuillez préciser la période au format YYYY-MM.",
+        "es": "Indica el período en formato YYYY-MM.",
+        "pl": "Podaj okres w formacie YYYY-MM.",
+        "ru": "Уточните период в формате YYYY-MM.",
+        "it": "Specifica il periodo nel formato YYYY-MM.",
+        "pt": "Indique o período no formato YYYY-MM.",
+        "ko": "기간을 YYYY-MM 형식으로 입력해 주세요.",
+        "ja": "期間をYYYY-MM形式で指定してください。",
+        "zh": "请使用YYYY-MM格式指定期间。",
+    }
+    return messages.get(
+        language, templates.period.format(period="YYYY-MM")
+    )
+
+
 def usd(value: Decimal) -> str:
     return f"{'−' if value < 0 else ''}${abs(value):,.2f}"
-
-
-def checked_answer(result: ModelAnswer, facts: list[Fact]) -> list[str] | None:
-    by_id = {fact.id: fact for fact in facts}
-    if Counter(item.fact_id for item in result.sentences) != Counter(by_id.keys()):
-        return None
-    for sentence in result.sentences:
-        if sentence.text.strip() != by_id[sentence.fact_id].text.strip():
-            return None
-    return [by_id[sentence.fact_id].text for sentence in result.sentences]

@@ -58,23 +58,11 @@ class QuestionPlan(BaseModel):
         | None
     )
     language: str = Field(min_length=2, max_length=40)
-    templates: LocalizedTemplates
 
 
 class Fact(BaseModel):
     id: str
     text: str
-
-
-class AnswerSentence(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    fact_id: str
-    text: str = Field(min_length=1, max_length=800)
-
-
-class ModelAnswer(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    sentences: list[AnswerSentence] = Field(min_length=1, max_length=4)
 
 
 class AssistantDataUsed(BaseModel):

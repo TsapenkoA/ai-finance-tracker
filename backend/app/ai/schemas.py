@@ -1,7 +1,9 @@
-from datetime import date
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi import Request
+from app.api.errors import ApiError
 
 from app.transactions.domain import CATEGORIES, DEFAULT_CATEGORIES, TransactionType
 from app.transactions.schemas import Amount, Description, TransactionDate
@@ -46,5 +48,12 @@ class ParseResponse(BaseModel):
     message: str | None = None
 
 
-def current_date() -> date:
-    return date.today()
+def current_date(request: Request) -> date:
+    raw = request.headers.get("X-Timezone-Offset", "0")
+    try:
+        offset = int(raw)
+        if not -720 <= offset <= 840:
+            raise ValueError
+    except ValueError:
+        raise ApiError("validation_error", "Use a valid timezone offset in minutes.", field="timezone") from None
+    return datetime.now(UTC).astimezone(timezone(timedelta(minutes=offset))).date()

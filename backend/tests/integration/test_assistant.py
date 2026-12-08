@@ -1,16 +1,16 @@
-import json
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.ai.assistant_facts import ENGLISH, UKRAINIAN
-from app.ai.assistant_schemas import ModelAnswer, QuestionPlan
+from app.ai.assistant_schemas import QuestionPlan
 from app.ai.client import unavailable
 from app.ai.routes import get_client
 from app.ai.schemas import current_date
 from scripts.seed_reference import seed_reference
+from app.transactions.model import Transaction
 
 
 class AssistantGemini:
@@ -21,11 +21,8 @@ class AssistantGemini:
             "compare_to": None,
             "category": None,
             "language": "en",
-            "templates": ENGLISH,
         }
-        self.wrong_numbers = False
         self.unavailable_plan = False
-        self.unavailable_answer = False
         self.calls = []
 
     def generate(self, instruction, text, schema):
@@ -34,20 +31,7 @@ class AssistantGemini:
             if self.unavailable_plan:
                 raise unavailable()
             return QuestionPlan.model_validate(self.plan)
-        if self.unavailable_answer:
-            raise unavailable()
-        facts = json.loads(text)["facts"]
-        return ModelAnswer(
-            sentences=[
-                {
-                    "fact_id": fact["id"],
-                    "text": fact["text"].replace("800.00", "900.00")
-                    if self.wrong_numbers
-                    else fact["text"],
-                }
-                for fact in facts
-            ]
-        )
+        raise AssertionError("Only question classification may call Gemini")
 
 
 @pytest.fixture
@@ -83,13 +67,66 @@ def test_reference_october_matches_dashboard_and_never_writes(assistant, pg_engi
     assert not {"INSERT", "UPDATE", "DELETE", "DROP", "ALTER"}.intersection(statements)
     assert result["period"] == "2026-10"
     assert "Housing" in result["answer"] and "$800.00" in result["answer"]
-    assert result["answer_source"] == "gemini"
+    assert result["answer_source"] == "template"
+    assert len(gemini.calls) == 1
     dashboard = client.get("/api/v1/dashboard?month=2026-10").json()
     assert result["data_used"]["dashboard"] == dashboard
     assert result["data_used"]["facts"][0]["id"] == "Housing"
     assert result["data_used"]["captured_at"]
     assert "2026-12-03" in gemini.calls[0][0]
     assert client.get("/api/v1/transactions?page=1").json()["total"] == 8
+
+
+@pytest.mark.parametrize("model_month", ["2026-05", "2026-10"])
+def test_modal_question_keeps_the_selected_period(assistant, model_month):
+    client, gemini = assistant
+    gemini.plan.update(intent="balance", month=model_month)
+    result = ask(client, "May I see my balance?", "2026-10")
+    assert result["period"] == "2026-10"
+    assert "$1,649.50" in result["answer"]
+
+
+def test_snapshot_time_follows_classification_and_uses_the_database_clock(assistant, pg_engine):
+    client, gemini = assistant
+    original = gemini.generate
+    created = []
+
+    def classify(*args):
+        with Session(pg_engine, expire_on_commit=False) as session, session.begin():
+            record = Transaction(type="expense", amount="5.00", date=date(2026, 10, 2), description="Created during classification", category="Food", source="manual")
+            session.add(record)
+            session.flush()
+            created.append(record.created_at)
+        return original(*args)
+
+    gemini.generate = classify
+    result = ask(client)
+    assert result["data_used"]["dashboard"]["total_transactions"] == 6
+    assert datetime.fromisoformat(result["data_used"]["captured_at"]) >= created[0]
+
+
+def test_timestamp_and_facts_share_the_same_repeatable_read_snapshot(assistant, pg_engine):
+    client, _ = assistant
+    inserted = []
+
+    def after_snapshot(connection, cursor, statement, params, context, many):
+        if inserted or "statement_timestamp()" not in statement:
+            return
+        with Session(pg_engine, expire_on_commit=False) as writer, writer.begin():
+            record = Transaction(type="expense", amount="5.00", date=date(2026, 10, 2), description="Created after snapshot", category="Food", source="manual")
+            writer.add(record)
+            writer.flush()
+            inserted.append(record.created_at)
+
+    event.listen(pg_engine, "after_cursor_execute", after_snapshot)
+    try:
+        result = ask(client)
+    finally:
+        event.remove(pg_engine, "after_cursor_execute", after_snapshot)
+    assert inserted
+    assert datetime.fromisoformat(result["data_used"]["captured_at"]) < inserted[0]
+    assert result["data_used"]["dashboard"]["total_transactions"] == 5
+    assert client.get("/api/v1/dashboard?month=2026-10").json()["total_transactions"] == 6
 
 
 @pytest.mark.parametrize(
@@ -104,10 +141,11 @@ def test_reference_october_matches_dashboard_and_never_writes(assistant, pg_engi
 def test_supported_intents_use_analytics(assistant, intent, category, expected):
     client, gemini = assistant
     gemini.plan.update(intent=intent, category=category)
-    result = ask(client, "Analyse my recorded transactions")
+    result = ask(client, "Analyse my recorded transactions", "2026-10")
     assert result["status"] == "answered"
     assert expected in result["answer"]
     assert len(result["data_used"]["facts"]) <= 4
+    assert len(gemini.calls) == 1
 
 
 def test_comparison_uses_both_months_and_exact_changes(assistant):
@@ -128,14 +166,39 @@ def test_comparison_uses_both_months_and_exact_changes(assistant):
     assert "$1,350.50" in result["answer"] and "$1,200.00" in result["answer"]
 
 
-@pytest.mark.parametrize("fail_answer", [False, True])
-def test_wrong_numbers_or_unavailable_narration_use_same_facts(assistant, fail_answer):
+def test_server_facts_need_only_one_model_call(assistant):
     client, gemini = assistant
-    gemini.wrong_numbers = not fail_answer
-    gemini.unavailable_answer = fail_answer
     result = ask(client)
     assert result["answer_source"] == "template"
-    assert "$800.00" in result["answer"] and "$900.00" not in result["answer"]
+    assert "$800.00" in result["answer"]
+    assert len(gemini.calls) == 1
+    assert "templates" not in QuestionPlan.model_json_schema()["properties"]
+    assert "translate" not in gemini.calls[0][0].lower()
+
+
+def test_explicit_year_is_preserved_even_if_model_uses_the_wrong_year(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="summary", month="2026-10")
+    result = ask(client, "Show my total expenses for October of 2025.")
+    assert result["period"] == "2025-10"
+    assert result["status"] == "no_data"
+    assert result["data_used"]["dashboard"]["total_expenses"] == "0.00"
+
+
+@pytest.mark.parametrize("month,base,expected", [
+    ("2027-02", "2026-10", "-1350.50"),
+    ("2026-10", "2027-02", "1350.50"),
+    ("2027-02", "2027-01", "0.00"),
+])
+def test_comparison_keeps_available_facts_when_a_month_is_empty(assistant, month, base, expected):
+    client, gemini = assistant
+    gemini.plan.update(intent="comparison", month=month, compare_to=base)
+    result = ask(client, f"Compare {month} with {base}.")
+    assert result["status"] == ("no_data" if expected == "0.00" else "answered")
+    assert result["data_used"]["comparison"]["difference"] == expected
+    if expected != "0.00":
+        assert "$1,350.50" in result["answer"]
+        assert result["data_used"]["facts"]
 
 
 @pytest.mark.parametrize(
@@ -146,9 +209,8 @@ def test_empty_period_is_localized_and_skips_narration(assistant, language, mess
     gemini.plan.update(
         month="2027-01",
         language=language,
-        templates=UKRAINIAN if language == "uk" else ENGLISH,
     )
-    result = ask(client, "Покажи витрати" if language == "uk" else "Show my expenses")
+    result = ask(client, "Покажи витрати" if language == "uk" else "Show my expenses", "2027-01")
     assert result["answer"] == message and result["status"] == "no_data"
     assert len(gemini.calls) == 1
     assert result["data_used"]["dashboard"]["total_transactions"] == 0
@@ -221,6 +283,9 @@ def test_update_as_a_noun_is_not_a_write_instruction(assistant):
         ("Wie hoch ist mein Saldo?", "Die KI"),
         ("Quel est mon solde pour ce mois?", "L’IA"),
         ("Який мій баланс?", "AI зараз"),
+        ("ما هو رصيدي الإجمالي لهذا الشهر؟", "الذكاء الاصطناعي"),
+        ("Bu ayki toplam bakiyem ne kadar?", "AI şu anda"),
+        ("इस महीने मेरी कुल शेष राशि कितनी है?", "AI अभी"),
     ],
 )
 def test_unavailable_ai_uses_local_language_detection(assistant, question, expected):
@@ -240,9 +305,44 @@ def test_regional_language_localizes_all_time(assistant):
 def test_regional_language_localizes_zero_base_comparison(assistant):
     client, gemini = assistant
     gemini.plan.update(intent="comparison", compare_to="2026-11", language="de-DE")
-    result = ask(client, "Vergleiche meine Ausgaben.")
+    result = ask(client, "Vergleiche Oktober 2026 mit November 2026.", "2026-10")
     assert "neu" in result["answer"] and "new" not in result["answer"]
     assert result["data_used"]["comparison"]["change_percent"] == "new"
+
+
+def test_wrong_model_month_cannot_override_an_explicit_period(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="category", category="Food", month="2026-09")
+    result = ask(client, "How much did I spend on Food in October 2026?")
+    assert result["period"] == "2026-10"
+    assert "$420.00" in result["answer"]
+    assert len(gemini.calls) == 1
+
+
+def test_turkish_period_overrides_the_selected_month(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="summary", month="2026-10", language="tr")
+    result = ask(client, "2026 Ekim ayındaki harcamalarımı özetle.", "2026-12")
+    assert result["period"] == "2026-10"
+    assert result["status"] == "answered"
+    assert "$1,350.50" in result["answer"]
+
+
+def test_negated_forecast_does_not_block_recorded_spending(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="category", category="Food")
+    result = ask(client, "How much did I spend on Food in October 2026? I am not asking for a forecast.")
+    assert result["status"] == "answered"
+    assert "$420.00" in result["answer"]
+
+
+def test_korean_financial_facts_are_localized_without_narration(assistant):
+    client, gemini = assistant
+    gemini.plan.update(intent="summary", language="ko")
+    result = ask(client, "2026-10 지출 요약", "2026-10")
+    assert "총수입" in result["answer"] and "총지출" in result["answer"]
+    assert "$1,350.50" in result["answer"]
+    assert len(gemini.calls) == 1
 
 
 def test_all_time_has_no_comparison_and_supports_negative_balance(assistant):
