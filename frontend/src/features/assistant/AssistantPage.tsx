@@ -1,6 +1,6 @@
 import { PageHeader } from "../../components/layout/PageHeader";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { askAssistant } from "../../api/ai";
 import type { AssistantResponse } from "../../api/ai";
@@ -118,6 +118,7 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
   const nextId = useRef(Math.max(0, ...turns.map((turn) => turn.id)));
   const history = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
+  const historyPosition = useRef(0);
   useEffect(() => {
     if (!mobile || !active) return;
     const input = document.getElementById(
@@ -134,8 +135,12 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
     try {
       sessionStorage.setItem(sessionKey, JSON.stringify(turns));
     } catch {}
-    if (active && followLatest.current && history.current)
-      history.current.scrollTop = history.current.scrollHeight;
+  }, [turns]);
+  useLayoutEffect(() => {
+    if (!active || !history.current) return;
+    history.current.scrollTop = followLatest.current
+      ? history.current.scrollHeight
+      : historyPosition.current;
   }, [turns, active]);
   const selectedAnswer = turns.find((turn) => turn.id === selected)?.response;
   const dashboard = useQuery({
@@ -321,6 +326,7 @@ export function AssistantPage({ active = true }: { active?: boolean }) {
             className="assistant-history"
             onScroll={(event) => {
               const element = event.currentTarget;
+              historyPosition.current = element.scrollTop;
               followLatest.current =
                 element.scrollHeight -
                   element.scrollTop -

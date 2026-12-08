@@ -16,10 +16,13 @@ export function AssistantVisual({ response }: { response: AssistantResponse }) {
   )
     return (
       <div className="assistant-comparison">
-        <ComparisonChart data={comparison} />
+        <ComparisonChart
+          data={comparison}
+          label={category ? `${category} expenses` : "Expenses"}
+        />
         <dl className="assistant-change-list">
           <div>
-            <dt>Change in expenses</dt>
+            <dt>Change in {category ? `${category} expenses` : "expenses"}</dt>
             <dd>
               {formatUsd(comparison.difference)} (
               {comparison.change_percent === "new"
@@ -134,8 +137,11 @@ export function DataUsed({ response }: { response: AssistantResponse }) {
         {comparison && (
           <p>
             Compared with {monthLabel(comparison.compare_to)}:{" "}
-            {formatUsd(comparison.previous)} in expenses (
-            {comparison_totals?.total_transactions ?? 0} transactions).
+            {formatUsd(comparison.previous)} in{" "}
+            {response.data_used.category
+              ? `${response.data_used.category} expenses`
+              : "total expenses"}{" "}
+            ({comparison_totals?.total_transactions ?? 0} transactions).
           </p>
         )}
         {!!facts.length && (

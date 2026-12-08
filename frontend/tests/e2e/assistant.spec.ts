@@ -314,6 +314,54 @@ test("renders comparison figures from the response snapshot", async ({
   );
 });
 
+test("category comparison keeps its own amounts and labels in the chart and Data used", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  state.result.data_used.intent = "comparison";
+  state.result.data_used.category = "Food";
+  state.result.data_used.comparison = {
+    month: "2026-10",
+    compare_to: "2026-09",
+    current: "420.00",
+    previous: "300.00",
+    difference: "120.00",
+    change_percent: "40.0",
+    categories: [
+      {
+        category: "Food",
+        current: "420.00",
+        previous: "300.00",
+        difference: "120.00",
+        change_percent: "40.0",
+      },
+    ],
+  };
+  state.result.answer =
+    "Period: October 2026. Food: expenses were $420.00 compared with $300.00 in September 2026, a change of $120.00 (40.0%).";
+  await page.goto("/assistant");
+  await page
+    .getByRole("textbox", { name: "Your question" })
+    .fill("Compare Food in October 2026 with September 2026.");
+  await page
+    .getByRole("button", { name: "Send question", exact: true })
+    .click();
+  await expect(page.locator(".comparison-chart")).toHaveAttribute(
+    "aria-label",
+    /^Food expenses:.*\$300\.00.*\$420\.00/,
+  );
+  await expect(page.locator(".assistant-change-list")).toContainText(
+    "Change in Food expenses",
+  );
+  await expect(page.locator(".assistant-change-list")).toContainText(
+    "$120.00 (40.0%)",
+  );
+  await page.locator(".assistant-data-used summary").click();
+  await expect(page.locator(".assistant-data-used")).toContainText(
+    "$300.00 in Food expenses",
+  );
+});
+
 test("an empty target month keeps the comparison and counts the base records in Data used", async ({
   page,
 }) => {

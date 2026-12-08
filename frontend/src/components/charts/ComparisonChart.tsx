@@ -4,7 +4,13 @@ import type { Comparison } from "../../api/analytics";
 import { formatUsd } from "../../lib/currency";
 import { monthLabel } from "../../lib/months";
 
-export function ComparisonChart({ data }: { data: Comparison }) {
+export function ComparisonChart({
+  data,
+  label = "Expenses",
+}: {
+  data: Comparison;
+  label?: string;
+}) {
   const max = Math.max(Number(data.previous), Number(data.current));
   const magnitude = 10 ** Math.floor(Math.log10(max || 1));
   const upper = Math.ceil((max || 1) / magnitude) * magnitude;
@@ -16,7 +22,7 @@ export function ComparisonChart({ data }: { data: Comparison }) {
     <div
       className="comparison-chart"
       role="img"
-      aria-label={`Expenses: ${monthLabel(data.compare_to)} ${formatUsd(data.previous)}, ${monthLabel(data.month)} ${formatUsd(data.current)}`}
+      aria-label={`${label}: ${monthLabel(data.compare_to)} ${formatUsd(data.previous)}, ${monthLabel(data.month)} ${formatUsd(data.current)}`}
     >
       <div className="comparison-scale" aria-hidden="true">
         {ticks.map((tick) => (
