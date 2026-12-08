@@ -6,7 +6,7 @@ import { AssistantPage } from "../../features/assistant/AssistantPage";
 import { TransactionsPage } from "../../features/transactions/TransactionsPage";
 
 export function AppLayout() {
-  const path = useLocation().pathname.replace(/\/+$/, "") || "/";
+  const path = useLocation().pathname.replace(/\/+$/, "").toLowerCase() || "/";
   const isTransactions = path === "/transactions";
   const isDashboard = path === "/";
   const isAssistant = path === "/assistant";
