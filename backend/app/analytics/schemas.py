@@ -1,38 +1,14 @@
-import calendar
-import re
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
+from app.analytics.domain import Month
+from app.infrastructure.calendar import current_month
 
-def validate_month(value: object) -> str:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}", value):
-        raise ValueError("Use a valid month in YYYY-MM format.")
-    try:
-        date.fromisoformat(f"{value}-01")
-    except ValueError:
-        raise ValueError("Use a valid month in YYYY-MM format.") from None
-    return value
-
-
-def current_month() -> str:
-    return date.today().strftime("%Y-%m")
-
-
-def month_bounds(month: str) -> tuple[date, date]:
-    start = date.fromisoformat(f"{month}-01")
-    return start, start.replace(day=calendar.monthrange(start.year, start.month)[1])
-
-
-Month = Annotated[str, BeforeValidator(validate_month)]
-Money = Annotated[
-    Decimal, PlainSerializer(lambda value: format(value, ".2f"), return_type=str)
-]
-Percent = Annotated[
-    Decimal, PlainSerializer(lambda value: format(value, ".1f"), return_type=str)
-]
+Money = Annotated[Decimal, PlainSerializer(lambda value: format(value, ".2f"), return_type=str)]
+Percent = Annotated[Decimal, PlainSerializer(lambda value: format(value, ".1f"), return_type=str)]
 
 
 class DashboardQuery(BaseModel):

@@ -12,7 +12,7 @@ from app.analytics.schemas import (
     MonthlyResponse,
 )
 from app.analytics.service import AnalyticsService
-from app.db.session import get_session, read_snapshot
+from app.infrastructure.database import get_session, read_snapshot
 
 router = APIRouter(tags=["analytics"])
 

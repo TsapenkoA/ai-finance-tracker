@@ -2,9 +2,9 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from sqlalchemy.orm import Session
 
+from app.analytics.domain import month_bounds
 from app.analytics.repository import AnalyticsRepository
-from app.analytics.schemas import month_bounds
-from app.api.errors import ApiError
+from app.errors import AppError
 from app.transactions.domain import CATEGORIES, TransactionType
 
 ZERO = Decimal("0.00")
@@ -51,16 +51,12 @@ class AnalyticsService:
                 "amount": amount,
                 "share_percent": percentage(amount, total),
             }
-            for category, amount in sorted(
-                amounts.items(), key=lambda item: (-item[1], item[0])
-            )
+            for category, amount in sorted(amounts.items(), key=lambda item: (-item[1], item[0]))
         ]
 
     def monthly(self, month: str) -> dict:
         totals = self.repository.totals(month)
-        categories = self._spending(
-            self.repository.categories(month), totals["total_expenses"]
-        )
+        categories = self._spending(self.repository.categories(month), totals["total_expenses"])
         return {
             "month": month,
             "total_expenses": totals["total_expenses"],
@@ -73,7 +69,7 @@ class AnalyticsService:
     def comparison(self, month: str, compare_to: str | None = None) -> dict:
         compare_to = compare_to or previous_month(month)
         if compare_to is None:
-            raise ApiError(
+            raise AppError(
                 "validation_error",
                 "Specify a valid comparison month.",
                 field="compare_to",
@@ -83,9 +79,7 @@ class AnalyticsService:
         categories = [
             {
                 "category": category,
-                **expense_change(
-                    current.get(category, ZERO), previous.get(category, ZERO)
-                ),
+                **expense_change(current.get(category, ZERO), previous.get(category, ZERO)),
             }
             for category in CATEGORIES[TransactionType.EXPENSE]
         ]

@@ -3,7 +3,7 @@ from decimal import Decimal
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from app.analytics.schemas import month_bounds
+from app.analytics.domain import month_bounds
 from app.transactions.model import Transaction
 
 
@@ -32,21 +32,22 @@ class AnalyticsRepository:
             expenses.label("total_expenses"),
             (income - expenses).label("balance"),
             func.count().label("total_transactions"),
-            func.count()
-            .filter(Transaction.type == "expense")
-            .label("expense_transactions"),
+            func.count().filter(Transaction.type == "expense").label("expense_transactions"),
         ).select_from(Transaction)
-        return dict(
-            self.session.execute(self._period(statement, month)).mappings().one()
-        )
+        return dict(self.session.execute(self._period(statement, month)).mappings().one())
 
     def categories(self, month: str) -> dict[str, Decimal]:
         statement = (
-            select(Transaction.category, func.sum(Transaction.amount))
+            select(
+                Transaction.category.label("category"), func.sum(Transaction.amount).label("amount")
+            )
             .where(Transaction.type == "expense")
             .group_by(Transaction.category)
         )
-        return dict(self.session.execute(self._period(statement, month)).all())
+        return {
+            row["category"]: row["amount"]
+            for row in self.session.execute(self._period(statement, month)).mappings()
+        }
 
     def balance_series(self, month: str) -> list[dict]:
         signed_amount = case(
