@@ -1,11 +1,11 @@
-from datetime import date as Date, datetime
+from datetime import date as Date
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
     BaseModel,
-    AwareDatetime,
     BeforeValidator,
     ConfigDict,
     Field,
@@ -14,6 +14,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.infrastructure.calendar import today
 from app.transactions.domain import (
     CATEGORIES,
     DomainError,
@@ -36,7 +37,7 @@ class TransactionCreate(BaseModel):
     type: TransactionType
     amount: Amount
     description: Description
-    date: TransactionDate = Field(default_factory=Date.today)
+    date: TransactionDate = Field(default_factory=today)
     category: str | None = None
 
     @model_validator(mode="after")
@@ -53,11 +54,11 @@ class TransactionUpdate(BaseModel):
     date: TransactionDate | None = None
     description: Description | None = None
     category: str | None = None
-    expected_updated_at: AwareDatetime | None = None
+    expected_version: int = Field(ge=1)
 
     @model_validator(mode="after")
     def check_fields(self) -> Self:
-        if not self.model_fields_set - {"expected_updated_at"}:
+        if not self.model_fields_set - {"expected_version"}:
             raise ValueError("Provide at least one field to update.")
         for field in self.model_fields_set:
             if getattr(self, field) is None:
@@ -77,11 +78,20 @@ class TransactionResponse(BaseModel):
     source: TransactionSource
     created_at: datetime
     updated_at: datetime
+    version: int
+
+
+class CreationStatus(BaseModel):
+    status: Literal["saved", "not_saved", "deleted"]
+    transaction: TransactionResponse | None = None
 
 
 class TransactionList(BaseModel):
     items: list[TransactionResponse]
     next_cursor: str | None
+    total: int
+    total_income: Decimal
+    total_expenses: Decimal
 
 
 class TransactionPagedList(BaseModel):
@@ -121,14 +131,10 @@ class TransactionListQuery(BaseModel):
         if self.page is not None and self.cursor is not None:
             raise DomainError("Use either page or cursor pagination.", "page")
         if self.date_from and self.date_to and self.date_from > self.date_to:
-            raise DomainError(
-                "End date must not be earlier than start date.", "date_to"
-            )
+            raise DomainError("End date must not be earlier than start date.", "date_to")
         if self.category is not None:
             if self.type is not None:
                 validate_category(self.type, self.category)
-            elif not any(
-                self.category in categories for categories in CATEGORIES.values()
-            ):
+            elif not any(self.category in categories for categories in CATEGORIES.values()):
                 raise DomainError("Unknown category.", "category")
         return self

@@ -1,5 +1,6 @@
 from dataclasses import dataclass
-from datetime import date as Date, datetime
+from datetime import date as Date
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
@@ -49,10 +50,9 @@ def validate_amount(value: object) -> Decimal:
     except InvalidOperation:
         raise DomainError("Enter a valid amount.", "amount") from None
     if not amount.is_finite() or not Decimal("0") < amount <= MAX_AMOUNT:
-        raise DomainError(
-            f"Amount must be greater than 0 and at most {MAX_AMOUNT}.", "amount"
-        )
-    if amount.as_tuple().exponent < -2:
+        raise DomainError(f"Amount must be greater than 0 and at most {MAX_AMOUNT}.", "amount")
+    exponent = amount.as_tuple().exponent
+    if not isinstance(exponent, int) or exponent < -2:
         raise DomainError("Amount must have at most two decimal places.", "amount")
     return amount.quantize(Decimal("0.01"))
 
@@ -70,9 +70,7 @@ def validate_date(value: object) -> Date:
 
 def validate_description(value: object) -> str:
     if not isinstance(value, str) or not 1 <= len(value.strip()) <= 255:
-        raise DomainError(
-            "Description must contain 1 to 255 characters.", "description"
-        )
+        raise DomainError("Description must contain 1 to 255 characters.", "description")
     return value.strip()
 
 
@@ -97,11 +95,9 @@ class TransactionData:
         for field, enum in (("type", TransactionType), ("source", TransactionSource)):
             try:
                 object.__setattr__(self, field, enum(getattr(self, field)))
-            except ValueError, TypeError:
+            except (ValueError, TypeError):
                 raise DomainError(f"Invalid transaction {field}.", field) from None
         object.__setattr__(self, "amount", validate_amount(self.amount))
         object.__setattr__(self, "date", validate_date(self.date))
         object.__setattr__(self, "description", validate_description(self.description))
-        object.__setattr__(
-            self, "category", validate_category(self.type, self.category)
-        )
+        object.__setattr__(self, "category", validate_category(self.type, self.category))

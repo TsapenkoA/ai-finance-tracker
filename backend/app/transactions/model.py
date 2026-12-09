@@ -1,12 +1,12 @@
-from datetime import date as Date, datetime
+from datetime import date as Date
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, Index, Numeric, String, func, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.dialects.postgresql import JSONB
 
-from app.db.base import Base
+from app.infrastructure.base import Base
 
 
 class TransactionCreation(Base):
@@ -14,7 +14,12 @@ class TransactionCreation(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     fingerprint: Mapped[str] = mapped_column(String(64))
-    response: Mapped[dict] = mapped_column(JSONB)
+    transaction_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class Transaction(Base):
@@ -28,17 +33,15 @@ class Transaction(Base):
     date: Mapped[Date] = mapped_column()
     description: Mapped[str] = mapped_column(String(255))
     category: Mapped[str] = mapped_column(String(20))
-    source: Mapped[str] = mapped_column(
-        String(6), default="manual", server_default="manual"
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    source: Mapped[str] = mapped_column(String(6), default="manual", server_default="manual")
+    version: Mapped[int] = mapped_column(default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     __table_args__ = (
+        CheckConstraint("version > 0", name="ck_transactions_version"),
         CheckConstraint("type IN ('income', 'expense')", name="ck_transactions_type"),
         CheckConstraint("source IN ('manual', 'ai')", name="ck_transactions_source"),
         CheckConstraint(

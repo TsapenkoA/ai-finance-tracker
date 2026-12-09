@@ -1,5 +1,6 @@
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision = "0001"
 down_revision = None
@@ -10,9 +11,7 @@ depends_on = None
 def upgrade() -> None:
     op.create_table(
         "transactions",
-        sa.Column(
-            "id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False
-        ),
+        sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column("type", sa.String(7), nullable=False),
         sa.Column("amount", sa.Numeric(), nullable=False),
         sa.Column("date", sa.Date(), nullable=False),
@@ -32,9 +31,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
-        sa.CheckConstraint(
-            "type IN ('income', 'expense')", name="ck_transactions_type"
-        ),
+        sa.CheckConstraint("type IN ('income', 'expense')", name="ck_transactions_type"),
         sa.CheckConstraint("source IN ('manual', 'ai')", name="ck_transactions_source"),
         sa.CheckConstraint(
             "amount > 0 AND amount <= 999999999999.99",

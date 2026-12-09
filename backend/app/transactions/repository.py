@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy import case, func, select, tuple_
 from sqlalchemy.orm import Session
 
-from app.api.errors import ApiError
+from app.errors import AppError
 from app.transactions.domain import TransactionType, validate_date
 from app.transactions.model import Transaction
 
@@ -19,8 +19,10 @@ class TransactionRepository:
 
     def get(self, transaction_id: UUID, *, for_update: bool = False) -> Transaction | None:
         return self.session.get(
-            Transaction, transaction_id,
-            with_for_update=for_update, populate_existing=for_update,
+            Transaction,
+            transaction_id,
+            with_for_update=for_update,
+            populate_existing=for_update,
         )
 
     def add(self, transaction: Transaction) -> None:
@@ -43,9 +45,7 @@ class TransactionRepository:
             statement = statement.where(Transaction.date <= date_to)
         if q:
             escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            statement = statement.where(
-                Transaction.description.ilike(f"%{escaped}%", escape="\\")
-            )
+            statement = statement.where(Transaction.description.ilike(f"%{escaped}%", escape="\\"))
         return statement
 
     @staticmethod
@@ -54,6 +54,28 @@ class TransactionRepository:
         return statement.order_by(
             *(column.asc() if sort == "asc" else column.desc() for column in columns)
         )
+
+    def totals(self, type=None, category=None, date_from=None, date_to=None, q="") -> dict:
+        statement = self._filtered_statement(type, category, date_from, date_to, q)
+        row = (
+            self.session.execute(
+                statement.with_only_columns(
+                    func.count().label("total"),
+                    func.coalesce(
+                        func.sum(Transaction.amount).filter(Transaction.type == "income"),
+                        Decimal("0.00"),
+                    ).label("total_income"),
+                    func.coalesce(
+                        func.sum(Transaction.amount).filter(Transaction.type == "expense"),
+                        Decimal("0.00"),
+                    ).label("total_expenses"),
+                    maintain_column_froms=True,
+                )
+            )
+            .mappings()
+            .one()
+        )
+        return dict(row)
 
     def paged(
         self,
@@ -150,18 +172,14 @@ class TransactionRepository:
                 "filters": filters,
             }
             next_cursor = (
-                base64.urlsafe_b64encode(json.dumps(payload).encode())
-                .decode()
-                .rstrip("=")
+                base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
             )
         return items, next_cursor
 
     @staticmethod
     def _decode_cursor(cursor: str, filters: dict) -> tuple[Date, UUID]:
         try:
-            raw = base64.b64decode(
-                cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True
-            )
+            raw = base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True)
             payload = json.loads(raw)
             if (
                 set(payload) != {"v", "date", "id", "filters"}
@@ -178,7 +196,7 @@ class TransactionRepository:
             UnicodeError,
             binascii.Error,
         ):
-            raise ApiError(
+            raise AppError(
                 "invalid_cursor",
                 "Invalid cursor for the selected filters.",
                 field="cursor",

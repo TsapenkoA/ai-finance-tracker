@@ -1,12 +1,14 @@
 from dataclasses import asdict
+from datetime import date as CalendarDate
+from decimal import Decimal
 from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import create_engine
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings
-from app.transactions.domain import TransactionData
+from app.infrastructure.config import Settings
+from app.transactions.domain import TransactionData, TransactionType
 from app.transactions.model import Transaction
 
 DEMO_ROWS = (
@@ -129,17 +131,15 @@ def seed_demo(session: Session) -> int:
     rows = []
     for date, type, amount, description, category in DEMO_ROWS:
         data = TransactionData(
-            type=type,
-            amount=amount,
-            date=date,
+            type=TransactionType(type),
+            amount=Decimal(amount),
+            date=CalendarDate.fromisoformat(date),
             description=description,
             category=category,
         )
         rows.append(
             {
-                "id": uuid5(
-                    NAMESPACE_URL, f"fintrack/demo-2026/{date}/{type}/{description}"
-                ),
+                "id": uuid5(NAMESPACE_URL, f"fintrack/demo-2026/{date}/{type}/{description}"),
                 **asdict(data),
             }
         )

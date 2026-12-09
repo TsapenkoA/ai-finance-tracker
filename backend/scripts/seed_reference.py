@@ -1,12 +1,14 @@
 from dataclasses import asdict
+from datetime import date as CalendarDate
+from decimal import Decimal
 from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import create_engine
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings
-from app.transactions.domain import TransactionData
+from app.infrastructure.config import Settings
+from app.transactions.domain import TransactionData, TransactionType
 from app.transactions.model import Transaction
 
 REFERENCE_ROWS = (
@@ -60,9 +62,9 @@ def seed_reference(session: Session) -> int:
     rows = []
     for key, type, amount, date, description, category in REFERENCE_ROWS:
         data = TransactionData(
-            type=type,
-            amount=amount,
-            date=date,
+            type=TransactionType(type),
+            amount=Decimal(amount),
+            date=CalendarDate.fromisoformat(date),
             description=description,
             category=category,
         )

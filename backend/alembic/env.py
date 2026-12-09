@@ -1,9 +1,8 @@
-from alembic import context
 from sqlalchemy import create_engine, pool
 
-from app.core.config import Settings
-from app.db.base import Base
-from app.transactions.model import Transaction
+from alembic import context
+from app.infrastructure.base import Base
+from app.infrastructure.config import Settings
 
 config = context.config
 target_metadata = Base.metadata

@@ -1,32 +1,22 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Response, status
-from sqlalchemy.orm import Session
-from pydantic import AwareDatetime
+from fastapi import APIRouter, Header, Query, Response, status
 
-from app.db.session import get_session, read_snapshot
+from app.infrastructure.database import read_snapshot
+from app.transactions.deps import Service
 from app.transactions.domain import CATEGORIES
 from app.transactions.schemas import (
+    CreationStatus,
     TransactionCreate,
     TransactionList,
-    TransactionPagedList,
     TransactionListQuery,
+    TransactionPagedList,
     TransactionResponse,
     TransactionUpdate,
 )
-from app.transactions.service import TransactionService
 
 router = APIRouter(tags=["transactions"])
-
-
-def get_service(
-    session: Annotated[Session, Depends(get_session)],
-) -> TransactionService:
-    return TransactionService(session)
-
-
-Service = Annotated[TransactionService, Depends(get_service)]
 
 
 @router.get("/categories", response_model=dict[str, list[str]])
@@ -35,9 +25,7 @@ def get_categories():
 
 
 @router.get("/transactions", response_model=TransactionPagedList | TransactionList)
-def list_transactions(
-    query: Annotated[TransactionListQuery, Query()], service: Service
-):
+def list_transactions(query: Annotated[TransactionListQuery, Query()], service: Service):
     with read_snapshot(service.session):
         return service.list(query)
 
@@ -72,7 +60,12 @@ def update_transaction(transaction_id: UUID, data: TransactionUpdate, service: S
 def delete_transaction(
     transaction_id: UUID,
     service: Service,
-    expected_updated_at: Annotated[AwareDatetime | None, Query()] = None,
+    expected_version: Annotated[int, Query(ge=1)],
 ):
-    service.delete(transaction_id, expected_updated_at)
+    service.delete(transaction_id, expected_version)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/transaction-creations/{request_id}", response_model=CreationStatus)
+def creation_status(request_id: UUID, service: Service):
+    return service.creation_status(request_id)
