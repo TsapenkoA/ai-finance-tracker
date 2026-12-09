@@ -4,11 +4,11 @@ A USD finance tracker built with **FastAPI, PostgreSQL, React, TypeScript, and G
 
 ## Features
 
-- **Transactions:** create, edit, and delete income and expenses; search descriptions; filter by type, category, and date; sort by date; browse numbered pages with 25/50/100 rows. Totals reflect the entire filtered selection.
-- **Dashboard:** monthly and all-time income, expenses, and balance; a balance trend; category breakdowns with amounts and shares; month-to-month comparisons and spending insights.
+- **Transactions:** create, edit, and delete income and expenses; search descriptions; filter by type, category, and date; sort by date. Records are grouped by date, with 50 loaded at a time. Totals cover the entire filtered selection.
+- **Dashboard:** monthly and all-time income, expenses, and balance; category breakdowns with amounts and shares; comparison with the previous month. Open matching transactions directly from a category.
 - **Add with AI:** describe one transaction in any language, review and edit the parsed draft, then confirm or cancel. Nothing is saved automatically.
-- **Financial Assistant:** ask about spending, categories, balance, and monthly changes. Answers include the relevant period, financial visualizations, and expandable **Data used** snapshots.
-- **Responsive interface:** desktop tables, compact mobile transaction lists, accessible dialogs, keyboard shortcuts, and **light/dark themes** with a saved preference.
+- **Financial Assistant:** Gemini selects validated read-only analytics tools and writes a short answer using server-calculated facts. Answers include the period, financial visualizations, and expandable **Data used** snapshots of the actual tool calls.
+- **Responsive interface:** a minimal light theme, desktop tables, compact mobile lists, accessible dialogs and date controls, and `Ctrl/Cmd + K` to focus transaction search.
 - **Reliable workflows:** preserved filters and periods, unsaved-change protection, offline feedback, and safe retries for transaction creation. Manual transactions remain available independently of Gemini.
 
 ## Run
@@ -28,11 +28,17 @@ Migrations run automatically. PostgreSQL uses a persistent named volume; `docker
 docker compose exec backend python -m scripts.seed_reference
 ```
 
+Compose runs development servers, including Vite; it is not a public production deployment. This MVP has one user and no authentication. Ports are bound to loopback. `POSTGRES_*` configures the database connection; `APP_TIMEZONE` (default `UTC`) defines “today” consistently for forms, analytics and AI. Restart the backend after changing server settings.
+
 ## Gemini and data sharing
 
 Create a key in [Google AI Studio](https://aistudio.google.com/apikey), add `GEMINI_API_KEY` to the server `.env`, then run `docker compose up -d --force-recreate backend`. The model is configured by `GEMINI_MODEL`. Keep the key out of Git and frontend variables. Manual transactions work without Gemini.
 
-**AI input text, assistant questions, and necessary financial summaries are sent to the external Google Gemini API.** These summaries contain the relevant periods, categories, amounts, and percentages. The assistant does not upload the full database or execute generated SQL. All financial calculations happen on the backend. AI drafts are saved only after confirmation; earlier answers keep their original data snapshots.
+AI requests use temperature 0, bounded output, timeouts and retries. `AI_REQUESTS_PER_MINUTE` limits parse/assistant requests per client IP in each backend process. This development limit is not a distributed production quota.
+
+**AI input text, assistant questions, and necessary financial summaries are sent to the external Google Gemini API.** The selected tools return periods, categories, counts, amounts and percentages. Transaction descriptions and a database dump are not sent by Assistant. All financial calculations happen on the backend; generated SQL is never executed. AI drafts are saved only after confirmation. Earlier answers keep their original snapshots. Unverifiable numerical output uses server facts as a fallback.
+
+Screen filters and periods live in the URL. Drafts and up to 20 chat exchanges use validated session storage in the current browser tab. Creation retries reconcile the original receipt before saving changed input; unresolved receipts older than seven days require manual review. Server receipts expire after 30 days without deleting financial records. Updates and deletes require the current integer `version` to prevent silent overwrites.
 
 ## Tests
 
@@ -46,12 +52,17 @@ uv sync --frozen
 uv run --frozen pytest
 cd ../frontend
 npm ci
+npm run api:check
+npm run lint
+npm run format:check
 npm run build
 npm test
 npx playwright install chromium
 npm run test:e2e
 ```
 
-Integration tests use isolated PostgreSQL schemas; they are skipped without `TEST_DATABASE_URL`. If 55432 is busy, set `TEST_DB_PORT` before starting `test-db` and use the same port in the URL.
+Integration tests and the real-stack browser smoke test use isolated PostgreSQL schemas in a database whose name ends in `_test`. Integration tests skip without `TEST_DATABASE_URL`; browser tests require it. If 55432 is busy, set `TEST_DB_PORT` before starting `test-db` and use that port in the URL. Browser tests start their own backend on 8002 and Vite on 5174. Do not point test commands at a working finance database.
+
+Backend checks: `uv run ruff check app tests scripts alembic`, `uv run ruff format --check app tests scripts alembic`, and `uv run pyright`. After API changes, run `npm run api:generate` in `frontend`; CI checks generated types for drift and type-checks application and test code.
 
 **Automated tests never call real Gemini:** provider responses are mocked and external backend HTTP is blocked. Check the real API separately in the app by reviewing an AI draft and asking Assistant about a period with recorded transactions.

@@ -3,11 +3,11 @@ FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
+RUN chown node:node /app /app/node_modules
 
-COPY index.html tsconfig.json vite.config.ts ./
-COPY src ./src
-COPY public ./public
-RUN chown -R node:node /app
+COPY --chown=node:node index.html tsconfig.json vite.config.ts ./
+COPY --chown=node:node src ./src
+COPY --chown=node:node public ./public
 USER node
 
 EXPOSE 5173

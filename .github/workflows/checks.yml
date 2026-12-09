@@ -1,0 +1,41 @@
+name: Checks
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: finance_test
+          POSTGRES_PASSWORD: finance_test
+          POSTGRES_DB: finance_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U finance_test -d finance_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://finance_test:finance_test@127.0.0.1:5432/finance_test
+      GEMINI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: uv run ruff check app tests scripts alembic && uv run ruff format --check app tests scripts alembic && uv run pyright && uv run pytest
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run api:check && npm run lint && npm run format:check && npm run build && npm test
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend
