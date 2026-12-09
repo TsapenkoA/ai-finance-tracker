@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Response, status
@@ -5,9 +6,20 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.db.session import get_engine
+from app.infrastructure.calendar import today
+from app.infrastructure.database import get_engine
 
 router = APIRouter()
+
+
+class CalendarResponse(BaseModel):
+    today: date
+    currency: Literal["USD"] = "USD"
+
+
+@router.get("/calendar", response_model=CalendarResponse, tags=["configuration"])
+def get_calendar():
+    return CalendarResponse(today=today())
 
 
 class HealthResponse(BaseModel):
