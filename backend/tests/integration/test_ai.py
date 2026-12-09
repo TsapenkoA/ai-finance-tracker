@@ -2,10 +2,11 @@ from datetime import date
 
 import pytest
 
-from app.ai.client import GeminiClient
-from app.ai.routes import get_client
-from app.ai.schemas import ModelResult, current_date
-from app.core.config import Settings
+from app.drafts.contracts import ModelResult
+from app.infrastructure.calendar import today as current_date
+from app.infrastructure.config import Settings
+from app.infrastructure.deps import get_client
+from app.infrastructure.gemini import GeminiClient
 
 RESULT = {
     "status": "single",
@@ -29,9 +30,7 @@ def test_parse_cancel_and_confirm_have_separate_database_effects(client):
     for _ in range(2):
         parsed = client.post("/api/v1/ai/parse", json={"text": "Bought coffee for $5"})
         assert parsed.status_code == 200
-        assert (
-            client.get("/api/v1/transactions", params={"page": 1}).json()["total"] == 0
-        )
+        assert client.get("/api/v1/transactions", params={"page": 1}).json()["total"] == 0
     draft = parsed.json()["draft"] | {"amount": "7.25", "description": "Edited coffee"}
     confirmed = client.post("/api/v1/ai/confirm", json=draft)
     assert confirmed.status_code == 201
@@ -41,7 +40,8 @@ def test_parse_cancel_and_confirm_have_separate_database_effects(client):
     assert item["description"] == "Edited coffee"
     assert client.get(confirmed.headers["location"]).json() == item
     edited = client.patch(
-        confirmed.headers["location"], json={"description": "Coffee again"}
+        confirmed.headers["location"],
+        json={"description": "Coffee again", "expected_version": item["version"]},
     )
     assert edited.json()["source"] == "ai"
     result = client.get("/api/v1/transactions", params={"page": 1, "q": "again"}).json()
@@ -60,31 +60,24 @@ def test_parse_cancel_and_confirm_have_separate_database_effects(client):
     ],
 )
 def test_invalid_confirm_does_not_write(client, changes):
-    payload = {
-        key: value for key, value in RESULT.items() if key not in ("status", "currency")
-    }
+    payload = {key: value for key, value in RESULT.items() if key not in ("status", "currency")}
     response = client.post("/api/v1/ai/confirm", json=payload | changes)
     assert response.status_code == 422
     assert client.get("/api/v1/transactions", params={"page": 1}).json()["total"] == 0
 
 
 def test_manual_entry_works_when_ai_is_unavailable(client):
-    client.app.dependency_overrides[get_client] = lambda: GeminiClient(
-        Settings(_env_file=None)
-    )
+    client.app.dependency_overrides[get_client] = lambda: GeminiClient(Settings(_env_file=None))
     response = client.post("/api/v1/ai/parse", json={"text": "Coffee $5"})
     assert response.status_code == 503
-    payload = {
-        key: value for key, value in RESULT.items() if key not in ("status", "currency")
-    }
-    assert (
-        client.post("/api/v1/transactions", json=payload).json()["source"] == "manual"
-    )
+    payload = {key: value for key, value in RESULT.items() if key not in ("status", "currency")}
+    assert client.post("/api/v1/transactions", json=payload).json()["source"] == "manual"
 
 
-def test_parse_receives_the_browser_calendar_context(client, monkeypatch):
+def test_parse_receives_the_app_calendar_context(client, monkeypatch):
     from datetime import UTC, datetime
-    from app.ai import schemas
+
+    from app.infrastructure import calendar
 
     class FrozenDateTime(datetime):
         @classmethod
@@ -93,14 +86,21 @@ def test_parse_receives_the_browser_calendar_context(client, monkeypatch):
 
     class Model:
         def parse(self, text, today):
-            assert today == date(2027, 1, 1)
+            assert today == date(2026, 12, 31)
             return ModelResult.model_validate(RESULT | {"date": None})
 
-    monkeypatch.setattr(schemas, "datetime", FrozenDateTime)
+    monkeypatch.setattr(calendar, "datetime", FrozenDateTime)
     client.app.dependency_overrides[get_client] = Model
-    response = client.post("/api/v1/ai/parse", json={"text": "Bought coffee today for $5"}, headers={"X-Timezone-Offset": "60"})
+    response = client.post("/api/v1/ai/parse", json={"text": "Bought coffee today for $5"})
     assert response.status_code == 200
-    assert response.json()["draft"]["date"] == "2027-01-01"
-    preflight = client.options("/api/v1/ai/parse", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-timezone-offset,content-type"})
+    assert response.json()["draft"]["date"] == "2026-12-31"
+    preflight = client.options(
+        "/api/v1/ai/parse",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
     assert preflight.status_code == 200
-    assert "x-timezone-offset" in preflight.headers["access-control-allow-headers"].lower()
+    assert "x-timezone-offset" not in preflight.headers["access-control-allow-headers"].lower()

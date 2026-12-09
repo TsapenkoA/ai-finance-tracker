@@ -3,8 +3,8 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings
-from app.db.session import get_session
+from app.infrastructure.config import Settings
+from app.infrastructure.database import get_session
 from app.main import create_app
 
 

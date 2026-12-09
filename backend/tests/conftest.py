@@ -11,8 +11,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from alembic import command
-from app.core.config import Settings
-from app.db.session import get_session
+from app.infrastructure.config import Settings
+from app.infrastructure.database import get_session
 from app.main import create_app
 
 
@@ -36,12 +36,8 @@ def pg_engine():
     if not url:
         pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration tests.")
     parsed = make_url(url)
-    if parsed.get_backend_name() != "postgresql" or not (
-        parsed.database or ""
-    ).endswith("_test"):
-        pytest.fail(
-            "TEST_DATABASE_URL must point to a PostgreSQL database ending in _test."
-        )
+    if parsed.get_backend_name() != "postgresql" or not (parsed.database or "").endswith("_test"):
+        pytest.fail("TEST_DATABASE_URL must point to a PostgreSQL database ending in _test.")
     schema = "test_" + uuid4().hex
     admin = create_engine(url, connect_args={"connect_timeout": 3})
     engine = None

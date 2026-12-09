@@ -94,9 +94,7 @@ def test_all_categories_match_their_type(type, categories):
         assert transaction.category == category
 
 
-@pytest.mark.parametrize(
-    "type, category", [("expense", "Other"), ("income", "Other income")]
-)
+@pytest.mark.parametrize("type, category", [("expense", "Other"), ("income", "Other income")])
 def test_missing_category_uses_type_default(type, category):
     transaction = TransactionData(type, "5.00", "2026-10-01", "Entry")
     assert transaction.category == category

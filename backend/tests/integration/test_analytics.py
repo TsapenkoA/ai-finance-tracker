@@ -70,15 +70,12 @@ def test_reference_dashboard_and_monthly(client, reference):
         "top_categories": dashboard["categories"][:3],
     }
     assert (
-        dashboard["comparison"]
-        == client.get("/api/v1/analytics/comparison?month=2026-10").json()
+        dashboard["comparison"] == client.get("/api/v1/analytics/comparison?month=2026-10").json()
     )
 
 
 def test_reference_comparison(client, reference):
-    result = client.get(
-        "/api/v1/analytics/comparison?month=2026-10&compare_to=2026-09"
-    ).json()
+    result = client.get("/api/v1/analytics/comparison?month=2026-10&compare_to=2026-09").json()
     assert {key: value for key, value in result.items() if key != "categories"} == {
         "month": "2026-10",
         "compare_to": "2026-09",
@@ -244,25 +241,21 @@ def test_analytics_reflects_create_edit_and_delete(client):
         },
     ).headers["location"]
     assert client.get("/api/v1/dashboard?month=2026-10").json()["balance"] == "-5.00"
-    assert (
-        client.patch(url, json={"type": "income", "amount": "7.50"}).status_code == 200
-    )
+    updated = client.patch(url, json={"type": "income", "amount": "7.50", "expected_version": 1})
+    assert updated.status_code == 200
     result = client.get("/api/v1/dashboard?month=2026-10").json()
     assert result["balance"] == "7.50"
     assert result["expense_transactions"] == 0
     assert result["categories"] == []
-    assert client.delete(url).status_code == 204
     assert (
-        client.get("/api/v1/dashboard?month=2026-10").json()["total_transactions"] == 0
+        client.delete(url, params={"expected_version": updated.json()["version"]}).status_code
+        == 204
     )
+    assert client.get("/api/v1/dashboard?month=2026-10").json()["total_transactions"] == 0
 
 
-@pytest.mark.parametrize(
-    "endpoint", ["dashboard", "analytics/monthly", "analytics/comparison"]
-)
-@pytest.mark.parametrize(
-    "month", ["2026-00", "2026-13", "2026-2", "0000-01", "2026-02-01", ""]
-)
+@pytest.mark.parametrize("endpoint", ["dashboard", "analytics/monthly", "analytics/comparison"])
+@pytest.mark.parametrize("month", ["2026-00", "2026-13", "2026-2", "0000-01", "2026-02-01", ""])
 def test_invalid_months_return_common_validation_error(client, endpoint, month):
     response = client.get(f"/api/v1/{endpoint}", params={"month": month})
     assert response.status_code == 422
@@ -273,14 +266,10 @@ def test_invalid_months_return_common_validation_error(client, endpoint, month):
 def test_rejects_all_time_for_monthly_and_invalid_comparison(client):
     assert client.get("/api/v1/analytics/monthly?month=all").status_code == 422
     assert client.get("/api/v1/analytics/comparison?month=all").status_code == 422
-    response = client.get(
-        "/api/v1/analytics/comparison?month=2026-10&compare_to=2026-13"
-    )
+    response = client.get("/api/v1/analytics/comparison?month=2026-10&compare_to=2026-13")
     assert response.status_code == 422
     assert response.json()["fields"][0]["field"] == "compare_to"
-    assert (
-        client.get("/api/v1/dashboard?month=all&compare_to=2026-10").status_code == 422
-    )
+    assert client.get("/api/v1/dashboard?month=all&compare_to=2026-10").status_code == 422
 
 
 def test_calendar_limits_and_same_month_comparison(client, pg_engine):
@@ -297,9 +286,7 @@ def test_calendar_limits_and_same_month_comparison(client, pg_engine):
     assert client.get("/api/v1/analytics/comparison?month=0001-01").status_code == 422
     newest = client.get("/api/v1/dashboard?month=9999-12").json()
     assert newest["total_expenses"] == "2.00"
-    same = client.get(
-        "/api/v1/analytics/comparison?month=9999-12&compare_to=9999-12"
-    ).json()
+    same = client.get("/api/v1/analytics/comparison?month=9999-12&compare_to=9999-12").json()
     assert same["difference"] == "0.00"
     assert same["change_percent"] == "0.0"
 

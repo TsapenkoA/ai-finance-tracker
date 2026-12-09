@@ -1,8 +1,8 @@
 from sqlalchemy.orm import Session
 
-from app.ai.assistant_schemas import QuestionPlan
-from app.ai.routes import get_client
-from app.ai.schemas import ModelResult
+from app.assistant.tools import money
+from app.drafts.contracts import ModelResult
+from app.infrastructure.deps import get_client
 from scripts.seed_reference import seed_reference
 
 
@@ -10,20 +10,20 @@ class FinanceModel:
     def __init__(self):
         self.inputs = []
 
-    def generate(self, instruction, text, schema):
-        self.inputs.append(text)
-        if schema is QuestionPlan:
-            return QuestionPlan.model_validate(
-                {
-                    "intent": "summary",
-                    "comparison_metric": None,
-                    "month": "2026-10",
-                    "compare_to": None,
-                    "category": None,
-                    "language": "en",
-                }
-            )
-        raise AssertionError("Only question classification may call Gemini")
+    def turn(self, prompt, contents, tools, **kwargs):
+        self.inputs.append(str(contents))
+        if "functionResponse" not in contents[-1]["parts"][0]:
+            return {
+                "role": "model",
+                "parts": [{"functionCall": {"name": "get_totals", "args": {"period": "2026-10"}}}],
+            }
+        result = contents[-1]["parts"][0]["functionResponse"]["response"]
+        return {
+            "role": "model",
+            "parts": [
+                {"text": f"In October 2026, your recorded balance was {money(result['balance'])}."}
+            ],
+        }
 
     def parse(self, text, today):
         return ModelResult.model_validate(
@@ -54,13 +54,16 @@ def snapshot(client, income, expenses, balance, count):
     assert transactions["total_expenses"] == dashboard["total_expenses"] == expenses
     assert dashboard["balance"] == balance
     assert assistant["status"] == "answered"
-    assert assistant["data_used"]["dashboard"] == dashboard
+    result = assistant["data_used"]["tools"][0]["result"]
+    assert {key: result[key] for key in ("total_income", "total_expenses", "balance")} == {
+        "total_income": income,
+        "total_expenses": expenses,
+        "balance": balance,
+    }
     return assistant
 
 
-def test_manual_and_ai_crud_keep_all_views_consistent_and_old_answers_immutable(
-    client, pg_engine
-):
+def test_manual_and_ai_crud_keep_all_views_consistent_and_old_answers_immutable(client, pg_engine):
     with Session(pg_engine) as session, session.begin():
         seed_reference(session)
     model = FinanceModel()
@@ -81,24 +84,34 @@ def test_manual_and_ai_crud_keep_all_views_consistent_and_old_answers_immutable(
     snapshot(client, "3100.25", "1350.50", "1749.75", 6)
     assert (
         client.patch(
-            created.headers["location"], json={"type": "expense", "category": "Food"}
+            created.headers["location"],
+            json={"type": "expense", "category": "Food", "expected_version": item["version"]},
         ).status_code
         == 200
     )
     snapshot(client, "3000.00", "1450.75", "1549.25", 6)
-    assert client.delete(created.headers["location"]).status_code == 204
-    snapshot(client, "3000.00", "1350.50", "1649.50", 5)
-    parsed = client.post(
-        "/api/v1/ai/parse", json={"text": "Coffee one cent on October 31"}
+    assert (
+        client.delete(
+            created.headers["location"],
+            params={"expected_version": client.get(created.headers["location"]).json()["version"]},
+        ).status_code
+        == 204
     )
+    snapshot(client, "3000.00", "1350.50", "1649.50", 5)
+    parsed = client.post("/api/v1/ai/parse", json={"text": "Coffee one cent on October 31"})
     assert parsed.status_code == 200
     snapshot(client, "3000.00", "1350.50", "1649.50", 5)
     confirmed = client.post("/api/v1/ai/confirm", json=parsed.json()["draft"])
     assert confirmed.status_code == 201 and confirmed.json()["source"] == "ai"
     snapshot(client, "3000.00", "1350.51", "1649.49", 6)
-    assert client.delete(confirmed.headers["location"]).status_code == 204
+    assert (
+        client.delete(
+            confirmed.headers["location"], params={"expected_version": confirmed.json()["version"]}
+        ).status_code
+        == 204
+    )
     snapshot(client, "3000.00", "1350.50", "1649.50", 5)
-    assert baseline["data_used"]["dashboard"]["total_expenses"] == "1350.50"
+    assert baseline["data_used"]["tools"][0]["result"]["total_expenses"] == "1350.50"
     provider_input = " ".join(model.inputs)
     assert "Private invoice description" not in provider_input
     assert item["id"] not in provider_input

@@ -23,51 +23,66 @@ PAYLOAD = {
 def test_stale_delete_preserves_the_updated_transaction(client):
     first = client.post("/api/v1/transactions", json=PAYLOAD).json()
     url = f"/api/v1/transactions/{first['id']}"
-    updated = client.patch(url, json={"amount": "500.00", "expected_updated_at": first["updated_at"]}).json()
-    stale = client.delete(url, params={"expected_updated_at": first["updated_at"]})
+    updated = client.patch(
+        url, json={"amount": "500.00", "expected_version": first["version"]}
+    ).json()
+    stale = client.delete(url, params={"expected_version": first["version"]})
     assert stale.status_code == 409
     assert stale.json()["code"] == "transaction_conflict"
     assert client.get(url).json() == updated
-    assert client.delete(url, params={"expected_updated_at": updated["updated_at"]}).status_code == 204
+    assert client.delete(url, params={"expected_version": updated["version"]}).status_code == 204
 
 
 @pytest.mark.parametrize("version", ["invalid", "2026-10-01T12:00:00"])
 def test_delete_rejects_invalid_or_naive_versions(client, version):
     record = client.post("/api/v1/transactions", json=PAYLOAD).json()
     url = f"/api/v1/transactions/{record['id']}"
-    assert client.delete(url, params={"expected_updated_at": version}).status_code == 422
+    assert client.delete(url, params={"expected_version": version}).status_code == 422
     assert client.get(url).status_code == 200
 
 
 def test_stale_edit_cannot_overwrite_a_newer_amount(client):
     first = client.post("/api/v1/transactions", json=PAYLOAD).json()
     url = f"/api/v1/transactions/{first['id']}"
-    second = client.patch(url, json={"amount": "7.25", "expected_updated_at": first["updated_at"]})
+    second = client.patch(url, json={"amount": "7.25", "expected_version": first["version"]})
     assert second.status_code == 200
-    stale = client.patch(url, json=PAYLOAD | {"description": "Changed description", "expected_updated_at": first["updated_at"]})
+    stale = client.patch(
+        url,
+        json=PAYLOAD | {"description": "Changed description", "expected_version": first["version"]},
+    )
     assert stale.status_code == 409
     assert stale.json()["code"] == "transaction_conflict"
     assert client.get(url).json() == second.json()
-    fresh = client.patch(url, json={"description": "Changed description", "expected_updated_at": second.json()["updated_at"]})
+    fresh = client.patch(
+        url,
+        json={"description": "Changed description", "expected_version": second.json()["version"]},
+    )
     assert fresh.status_code == 200
     assert fresh.json()["amount"] == "7.25"
 
 
 def test_concurrent_conditional_edits_allow_only_one_writer(client, pg_engine):
     from concurrent.futures import ThreadPoolExecutor
-    from app.api.errors import ApiError
+    from threading import Barrier
+
+    from app.errors import AppError
     from app.transactions.schemas import TransactionUpdate
     from app.transactions.service import TransactionService
 
     first = client.post("/api/v1/transactions", json=PAYLOAD).json()
+    barrier = Barrier(2)
 
     def edit(amount):
         with Session(pg_engine, expire_on_commit=False) as session:
+            barrier.wait(timeout=5)
             try:
-                TransactionService(session).update(UUID(first["id"]), TransactionUpdate(amount=amount, expected_updated_at=first["updated_at"]))
+                TransactionService(session).update(
+                    UUID(first["id"]),
+                    TransactionUpdate(amount=amount, expected_version=first["version"]),
+                )
                 return 200
-            except ApiError as error:
-                return error.status_code
+            except AppError as error:
+                return 409 if error.code == "transaction_conflict" else 422
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         statuses = list(pool.map(edit, ["7.25", "9.00"]))
@@ -92,6 +107,7 @@ def test_crud_validates_edits_and_deletes(client):
             "description": "  Taxi  ",
             "category": "Transport",
             "date": "2099-01-01",
+            "expected_version": item["version"],
         },
     )
     assert edited.status_code == 200
@@ -101,42 +117,59 @@ def test_crud_validates_edits_and_deletes(client):
     assert edited.json()["created_at"] == item["created_at"]
     assert edited.json()["updated_at"] >= item["updated_at"]
 
-    rejected = client.patch(url, json={"amount": "1.001"})
+    rejected = client.patch(
+        url, json={"amount": "1.001", "expected_version": edited.json()["version"]}
+    )
     assert rejected.status_code == 422
     assert rejected.json()["code"] == "validation_error"
     assert rejected.json()["fields"][0]["field"] == "amount"
     assert client.get(url).json()["amount"] == "24.50"
 
-    deleted = client.delete(url)
+    deleted = client.delete(url, params={"expected_version": edited.json()["version"]})
     assert deleted.status_code == 204
     assert deleted.content == b""
     assert client.get(url).status_code == 404
     assert client.get("/api/v1/transactions").json() == {
         "items": [],
         "next_cursor": None,
+        "total": 0,
+        "total_income": "0.00",
+        "total_expenses": "0.00",
     }
 
 
 def test_type_change_resets_only_inherited_category(client):
     url = client.post("/api/v1/transactions", json=PAYLOAD).headers["location"]
-    changed = client.patch(url, json={"type": "income"})
+    changed = client.patch(url, json={"type": "income", "expected_version": 1})
     assert changed.status_code == 200
     assert changed.json()["category"] == "Other income"
 
     assert (
-        client.patch(url, json={"type": "expense", "category": "Salary"}).status_code
+        client.patch(
+            url,
+            json={
+                "type": "expense",
+                "category": "Salary",
+                "expected_version": changed.json()["version"],
+            },
+        ).status_code
         == 422
     )
     assert client.get(url).json()["type"] == "income"
-    assert client.patch(url, json={"category": "Salary"}).json()["category"] == "Salary"
-    assert client.patch(url, json={"type": "expense"}).json()["category"] == "Other"
+    salary = client.patch(
+        url, json={"category": "Salary", "expected_version": changed.json()["version"]}
+    ).json()
+    assert salary["category"] == "Salary"
+    assert (
+        client.patch(url, json={"type": "expense", "expected_version": salary["version"]}).json()[
+            "category"
+        ]
+        == "Other"
+    )
 
 
 def test_manual_source_cannot_be_spoofed_and_ai_source_survives_edit(client, pg_engine):
-    assert (
-        client.post("/api/v1/transactions", json=PAYLOAD | {"source": "ai"}).status_code
-        == 422
-    )
+    assert client.post("/api/v1/transactions", json=PAYLOAD | {"source": "ai"}).status_code == 422
     ai_id = uuid4()
     with Session(pg_engine) as session, session.begin():
         session.add(
@@ -151,7 +184,7 @@ def test_manual_source_cannot_be_spoofed_and_ai_source_survives_edit(client, pg_
             )
         )
     url = f"/api/v1/transactions/{ai_id}"
-    updated = client.patch(url, json={"description": "Corrected coffee"})
+    updated = client.patch(url, json={"description": "Corrected coffee", "expected_version": 1})
     assert updated.status_code == 200
     assert updated.json()["source"] == "ai"
     assert client.patch(url, json={"source": "manual"}).status_code == 422
@@ -202,8 +235,8 @@ def test_missing_records_and_invalid_uuid_return_consistent_errors(client):
     url = f"/api/v1/transactions/{uuid4()}"
     for response in (
         client.get(url),
-        client.patch(url, json={"description": "Missing"}),
-        client.delete(url),
+        client.patch(url, json={"description": "Missing", "expected_version": 1}),
+        client.delete(url, params={"expected_version": 1}),
     ):
         assert response.status_code == 404
         assert response.json() == {
@@ -230,8 +263,7 @@ def test_keyset_pagination_has_no_gaps_or_duplicates(client, pg_engine):
         for index in range(1, 76)
     ]
     expected = [
-        str(row.id)
-        for row in sorted(rows, key=lambda row: (row.date, row.id.int), reverse=True)
+        str(row.id) for row in sorted(rows, key=lambda row: (row.date, row.id.int), reverse=True)
     ]
     with Session(pg_engine) as session, session.begin():
         session.add_all(rows)
