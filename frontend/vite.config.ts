@@ -7,4 +7,9 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   plugins: [react(), tailwindcss()],
   envDir: "..",
+  build: {
+    rollupOptions: {
+      output: { manualChunks: { "react-vendor": ["react", "react-dom", "react-router-dom"] } },
+    },
+  },
 });

@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { ArrowLeftRight, ChartNoAxesColumnIncreasing, LayoutGrid, Sparkles } from "lucide-react";
 import { OfflineNotice } from "@/components/feedback/status";
+import { Skeleton } from "@/components/ui/primitives/skeleton";
 
 const links = [
   { path: "/", label: "Dashboard", Icon: LayoutGrid },
@@ -56,7 +57,17 @@ export function AppLayout() {
       </header>
       <OfflineNotice />
       <main id="main" tabIndex={-1}>
-        <Outlet />
+        <Suspense
+          fallback={
+            <div className="page space-y-4" aria-busy="true">
+              <p role="status">Loading page…</p>
+              <Skeleton className="h-28 w-full" />
+              <Skeleton className="h-80 w-full" />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
     </>
   );

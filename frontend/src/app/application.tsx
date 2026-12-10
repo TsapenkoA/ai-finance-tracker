@@ -1,12 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, RouterProvider, Link } from "react-router-dom";
+import { lazy } from "react";
 import { ErrorBoundary } from "@/components/feedback/error-boundary";
 import { ChatProvider } from "@/features/assistant/hooks/chat-context";
-import { DashboardPage } from "@/features/dashboard/page";
-import { TransactionsPage } from "@/features/transactions/page";
-import { AssistantPage } from "@/features/assistant/page";
 import { RequestError } from "@/api/http";
 import { AppLayout } from "@/components/layout/app-layout";
+
+const DashboardPage = lazy(() =>
+  import("@/features/dashboard/page").then((page) => ({ default: page.DashboardPage })),
+);
+const TransactionsPage = lazy(() =>
+  import("@/features/transactions/page").then((page) => ({ default: page.TransactionsPage })),
+);
+const AssistantPage = lazy(() =>
+  import("@/features/assistant/page").then((page) => ({ default: page.AssistantPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
