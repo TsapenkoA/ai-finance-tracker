@@ -40,6 +40,7 @@ STATUS = {
     "idempotency_conflict": 409,
     "transaction_deleted": 410,
     "ai_unavailable": 503,
+    "ai_invalid_response": 502,
     "rate_limited": 429,
 }
 

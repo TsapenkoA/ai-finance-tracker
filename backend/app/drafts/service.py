@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from app.drafts.schemas import ParseResponse, TransactionDraft
 from app.errors import AppError
-from app.infrastructure.gemini import GeminiClient, unavailable
+from app.infrastructure.gemini import GeminiClient, invalid_response
 from app.transactions.domain import DomainError
 
 
@@ -36,7 +36,7 @@ def parse_transaction(text: str, today: date, client: GeminiClient) -> ParseResp
             }
         )
     except (ValidationError, DomainError):
-        raise unavailable() from None
+        raise invalid_response() from None
     return ParseResponse(
         draft=draft,
         message=(

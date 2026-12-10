@@ -22,5 +22,5 @@ class AssistantResponse(BaseModel):
     answer: str
     period: str
     data_used: AssistantDataUsed
-    status: Literal["answered", "no_data", "unsupported", "ai_unavailable"]
+    status: Literal["answered", "no_data", "unsupported", "ai_unavailable", "ai_invalid_response"]
     answer_source: Literal["gemini", "template"]

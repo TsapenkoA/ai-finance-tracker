@@ -6,7 +6,7 @@ from app.drafts.contracts import ModelResult
 from app.infrastructure.calendar import today as current_date
 from app.infrastructure.config import Settings
 from app.infrastructure.deps import get_client
-from app.infrastructure.gemini import GeminiClient
+from app.infrastructure.gemini import GeminiClient, invalid_response
 
 RESULT = {
     "status": "single",
@@ -17,6 +17,19 @@ RESULT = {
     "date": "2026-12-02",
     "description": "Coffee",
 }
+
+
+def test_invalid_provider_output_is_a_bad_gateway_not_an_outage(client):
+    class InvalidGemini:
+        def parse(self, text, today):
+            raise invalid_response()
+
+    client.app.dependency_overrides[get_client] = InvalidGemini
+    response = client.post("/api/v1/ai/parse", json={"text": "Bought coffee for $5"})
+    assert response.status_code == 502
+    assert response.json()["code"] == "ai_invalid_response"
+    assert "invalid response" in response.json()["message"]
+    assert client.get("/api/v1/transactions?page=1").json()["total"] == 0
 
 
 def test_parse_cancel_and_confirm_have_separate_database_effects(client):

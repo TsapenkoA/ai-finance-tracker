@@ -84,3 +84,13 @@ class ToolExecution(BaseModel):
     arguments: dict[str, JsonValue]
     result: ToolResult | None = None
     error: str | None = None
+
+
+class AnswerReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approved: bool
+    scope_supported: bool
+    facts_match_question: bool
+    fallback_template: str = Field(max_length=6000)
+    refusal: str = Field(min_length=1, max_length=400)
+    retry_message: str = Field(min_length=1, max_length=400)

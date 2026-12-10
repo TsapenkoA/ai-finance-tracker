@@ -7,14 +7,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.assistant.contracts import ToolExecution
+from app.assistant.fallback import fact_template, message, render_template
 from app.assistant.schemas import AssistantDataUsed, AssistantRequest, AssistantResponse
-from app.assistant.tools import TOOLS, declarations, execute_tool, money
+from app.assistant.tools import TOOLS, declarations, execute_tool
 from app.errors import AppError
 from app.infrastructure.gemini import GeminiClient
 from app.infrastructure.prompts import assistant_prompt
 
 
-def numbers_match(answer: str, tools) -> bool:
+def numbers_match(answer: str, tools: list[ToolExecution]) -> bool:
     allowed = {value for tool in tools if tool.result for value in tool.result.formatted_values}
     for token in re.findall(r"[+−-]?\$[\d,]+(?:\.\d+)?|[+−-]?\d+(?:\.\d+)?%", answer):
         if token not in allowed:
@@ -24,35 +25,6 @@ def numbers_match(answer: str, tools) -> bool:
         number in re.findall(r"\d+(?:[,.]\d+)*", source)
         for number in re.findall(r"\d+(?:[,.]\d+)*", answer)
     )
-
-
-def fallback(tools) -> str:
-    lines = []
-    for tool in tools:
-        data = tool.result
-        if data is None:
-            continue
-        if data.comparison:
-            item = data.comparison
-            category = tool.arguments.get("category") or "Expenses"
-            change = f"{'+' if not item.difference.startswith('-') and item.difference != '0.00' else ''}{money(item.difference)}"
-            lines.append(
-                f"{category}, {item.month}: {money(item.current)}; {item.compare_to}: {money(item.previous)}; Δ {change} ({item.change_percent}{'%' if item.change_percent != 'new' else ''})."
-            )
-        elif data.categories:
-            lines.append(
-                f"{data.period}: "
-                + "; ".join(
-                    f"{item.category}: {money(item.amount)} ({item.share_percent}%)"
-                    for item in data.categories
-                )
-                + "."
-            )
-        else:
-            lines.append(
-                f"{data.period}: Income {money(data.total_income)}; expenses {money(data.total_expenses)}; balance {money(data.balance)}."
-            )
-    return " ".join(lines[:4])
 
 
 def ask_assistant(
@@ -125,33 +97,79 @@ def ask_assistant(
                         response["id"] = call["id"]
                     responses.append({"functionResponse": response})
                 contents.append({"role": "user", "parts": responses})
-    except AppError:
+    except AppError as error:
+        invalid = error.code == "ai_invalid_response"
         return AssistantResponse(
-            answer="AI is unavailable right now. Please try again.",
+            answer=message(data.question, "invalid_response" if invalid else "unavailable"),
             period=data.period,
             data_used=used,
-            status="ai_unavailable",
+            status="ai_invalid_response" if invalid else "ai_unavailable",
             answer_source="template",
         )
     successful = [tool.result for tool in used.tools if tool.result is not None]
     period = successful[0].period if successful else data.period
+    template, values = fact_template(used.tools, data.question)
+    review = None
+    try:
+        review = client.review_assistant(
+            {
+                "question": data.question,
+                "today": today.isoformat(),
+                "default_period": data.period,
+                "answer": answer,
+                "tool_results": [tool.model_dump() for tool in used.tools],
+                "fallback_template": template,
+            },
+            deadline=deadline,
+        )
+    except AppError:
+        pass
     if not successful:
-        if not answer or re.search(r"\d", answer):
-            answer = "I can only analyse your recorded transactions."
+        valid = (
+            bool(answer) and not re.search(r"\d", answer) and review is not None and review.approved
+        )
+        if not valid:
+            answer = (
+                review.refusal
+                if review and not re.search(r"\d", review.refusal)
+                else message(data.question, "unsupported")
+            )
         return AssistantResponse(
             answer=answer,
             period=period,
             data_used=used,
             status="unsupported",
-            answer_source="gemini",
+            answer_source="gemini" if valid else "template",
+        )
+    if review and not review.scope_supported:
+        return AssistantResponse(
+            answer=review.refusal
+            if not re.search(r"\d", review.refusal)
+            else message(data.question, "unsupported"),
+            period=period,
+            data_used=used,
+            status="unsupported",
+            answer_source="template",
+        )
+    if review and not review.facts_match_question:
+        return AssistantResponse(
+            answer=review.retry_message
+            if not re.search(r"\d", review.retry_message)
+            else message(data.question, "unverified"),
+            period=data.period,
+            data_used=used,
+            status="ai_unavailable",
+            answer_source="template",
         )
     valid = (
         bool(answer)
         and len(re.split(r"(?<=[.!?])\s+", answer)) <= 5
         and numbers_match(answer, used.tools)
+        and review is not None
+        and review.approved
     )
     if not valid:
-        answer = fallback(used.tools)
+        answer = render_template(template, values, review.fallback_template if review else "")
     has_data = any(
         result.total_transactions or (result.comparison and result.comparison.base_transactions)
         for result in successful

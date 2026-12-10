@@ -5,10 +5,11 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
+from app.assistant.contracts import AnswerReview
 from app.assistant.tools import execute_tool
 from app.infrastructure.calendar import today
 from app.infrastructure.deps import get_client
-from app.infrastructure.gemini import unavailable
+from app.infrastructure.gemini import invalid_response, unavailable
 from scripts.seed_reference import seed_reference
 
 
@@ -27,6 +28,21 @@ class Agent:
     def __init__(self):
         self.steps = []
         self.requests = []
+        self.review = None
+        self.reviews = []
+
+    def review_assistant(self, data, **options):
+        self.reviews.append(deepcopy(data))
+        if isinstance(self.review, Exception):
+            raise self.review
+        return self.review or AnswerReview(
+            approved=True,
+            scope_supported=True,
+            facts_match_question=True,
+            retry_message="Could not verify the requested period or category. Please try again.",
+            fallback_template=data["fallback_template"],
+            refusal="I can only analyse your recorded transactions.",
+        )
 
     def turn(self, prompt, contents, tools, **options):
         self.requests.append((prompt, deepcopy(contents), tools, options))
@@ -237,3 +253,142 @@ def test_provider_failure_preserves_completed_tool_trace(assistant):
     result = ask(client)
     assert result["status"] == "ai_unavailable"
     assert result["data_used"]["tools"][0]["result"]["balance"] == "1649.50"
+
+
+def test_invalid_response_has_separate_retryable_status_and_keeps_facts(assistant):
+    client, agent = assistant
+    agent.steps = [calls(("get_totals", {"period": "2026-10"})), invalid_response()]
+    result = ask(client)
+    assert result["status"] == "ai_invalid_response"
+    assert "invalid response" in result["answer"]
+    assert "unavailable" not in result["answer"]
+    assert result["data_used"]["tools"][0]["result"]["balance"] == "1649.50"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Expenses decreased from $1,200.00 to $1,350.50 in October 2026.",
+        "Your income was $1,350.50 in October 2026.",
+        "Food was your largest category at $420.00 (31.1%) in October 2026.",
+        "Invest $800.00 in October 2026.",
+    ],
+)
+def test_correct_numbers_do_not_bypass_semantic_review(assistant, answer):
+    client, agent = assistant
+    agent.steps = [
+        calls(
+            ("get_totals", {"period": "2026-10"}),
+            ("top_categories", {"period": "2026-10"}),
+            ("compare_months", {"month": "2026-10"}),
+        ),
+        text(answer),
+    ]
+    agent.review = AnswerReview(
+        approved=False,
+        scope_supported=True,
+        facts_match_question=True,
+        retry_message="Please try again.",
+        fallback_template="",
+        refusal="I can only analyse your recorded transactions.",
+    )
+    result = ask(client)
+    assert result["answer_source"] == "template"
+    assert result["answer"] != answer
+    assert "$1,350.50" in result["answer"] and "$800.00" in result["answer"]
+    assert "decreased" not in result["answer"] and "Invest" not in result["answer"]
+    assert agent.reviews[0]["answer"] == answer
+    assert len(agent.reviews[0]["tool_results"]) == 3
+
+
+def test_review_failure_never_exposes_unverified_prose(assistant):
+    client, agent = assistant
+    agent.steps = [
+        calls(("get_totals", {"period": "2026-10"})),
+        text("Your expenses were $3,000.00 in October 2026."),
+    ]
+    agent.review = unavailable()
+    result = ask(client, "Який баланс за жовтень 2026?")
+    assert result["answer_source"] == "template"
+    assert "Доходи: $3,000.00" in result["answer"]
+    assert "Витрати: $1,350.50" in result["answer"]
+    assert "Баланс: $1,649.50" in result["answer"]
+
+
+def test_translated_fallback_preserves_server_values(assistant):
+    client, agent = assistant
+    agent.steps = [
+        calls(("get_totals", {"period": "2026-10"})),
+        text("Falsche Antwort: $9,999.00."),
+    ]
+    agent.review = AnswerReview(
+        approved=False,
+        scope_supported=True,
+        facts_match_question=True,
+        retry_message="Bitte versuchen Sie es erneut.",
+        fallback_template="Zeitraum: {f0}; Einnahmen: {f1}; Ausgaben: {f2}; Saldo: {f3}.",
+        refusal="Ich kann nur Ihre erfassten Transaktionen analysieren.",
+    )
+    result = ask(client, "Wie hoch war mein Saldo im Oktober 2026?")
+    assert (
+        result["answer"]
+        == "Zeitraum: 2026-10; Einnahmen: $3,000.00; Ausgaben: $1,350.50; Saldo: $1,649.50."
+    )
+
+
+def test_mixed_advice_request_is_refused_even_after_tool_execution(assistant):
+    client, agent = assistant
+    agent.steps = [
+        calls(("get_totals", {"period": "2026-10"})),
+        text("Your balance is $1,649.50. Invest $800.00."),
+    ]
+    agent.review = AnswerReview(
+        approved=False,
+        scope_supported=False,
+        facts_match_question=False,
+        retry_message="Спробуйте ще раз.",
+        fallback_template="",
+        refusal="Я можу аналізувати лише ваші записані транзакції.",
+    )
+    result = ask(client, "Покажи баланс і порадь акції.")
+    assert result["status"] == "unsupported"
+    assert result["answer"] == agent.review.refusal
+    assert result["data_used"]["tools"]
+
+
+def test_unavailable_message_is_localized_without_model(assistant):
+    client, agent = assistant
+    agent.steps = [unavailable()]
+    result = ask(client, "Скільки я витратила?")
+    assert result["answer"] == "ШІ зараз недоступний. Спробуйте ще раз."
+
+
+def test_wrong_tool_period_does_not_become_a_successful_fallback(assistant):
+    client, agent = assistant
+    agent.steps = [
+        calls(("get_totals", {"period": "2026-10"})),
+        text("Your all-time balance is $1,649.50."),
+    ]
+    agent.review = AnswerReview(
+        approved=False,
+        scope_supported=True,
+        facts_match_question=False,
+        fallback_template="",
+        refusal="I can only analyse your recorded transactions.",
+        retry_message="Could not verify the requested period or category. Please try again.",
+    )
+    result = ask(client, "What is my all-time balance?", period="all")
+    assert result["status"] == "ai_unavailable"
+    assert result["period"] == "all"
+    assert "$1,649.50" not in result["answer"]
+    assert result["data_used"]["tools"][0]["result"]["period"] == "2026-10"
+
+
+def test_category_fallback_is_ukrainian_when_review_is_unavailable(assistant):
+    client, agent = assistant
+    agent.steps = [calls(("top_categories", {"period": "2026-10"})), text("Wrong answer")]
+    agent.review = unavailable()
+    result = ask(client, "Куди пішли гроші у жовтні?")
+    assert "Житло: $800.00" in result["answer"]
+    assert "Їжа: $420.00" in result["answer"]
+    assert "Housing" not in result["answer"]

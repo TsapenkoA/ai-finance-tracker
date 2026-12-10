@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 
+from app.assistant.contracts import AnswerReview
 from app.assistant.tools import money
 from app.drafts.contracts import ModelResult
 from app.infrastructure.deps import get_client
@@ -9,6 +10,17 @@ from scripts.seed_reference import seed_reference
 class FinanceModel:
     def __init__(self):
         self.inputs = []
+
+    def review_assistant(self, data, **options):
+        self.inputs.append(str(data))
+        return AnswerReview(
+            approved=True,
+            scope_supported=True,
+            facts_match_question=True,
+            retry_message="Please try again.",
+            fallback_template=data["fallback_template"],
+            refusal="I can only analyse your recorded transactions.",
+        )
 
     def turn(self, prompt, contents, tools, **kwargs):
         self.inputs.append(str(contents))

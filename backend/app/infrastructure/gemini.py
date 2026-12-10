@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 from datetime import date
@@ -9,18 +10,26 @@ from typing import Any, TypeVar
 import httpx
 from pydantic import BaseModel
 
+from app.assistant.contracts import AnswerReview
 from app.drafts.contracts import ModelResult
 from app.errors import AppError
 from app.infrastructure.config import Settings
-from app.infrastructure.prompts import parser_prompt
+from app.infrastructure.prompts import ASSISTANT_REVIEW_PROMPT, parser_prompt
 
 logger = logging.getLogger(__name__)
 Model = TypeVar("Model", bound=BaseModel)
 UNAVAILABLE = "AI is unavailable right now. You can still add transactions manually."
+INVALID_RESPONSE = (
+    "AI returned an invalid response. Please try again or add the transaction manually."
+)
 
 
 def unavailable() -> AppError:
     return AppError("ai_unavailable", UNAVAILABLE)
+
+
+def invalid_response() -> AppError:
+    return AppError("ai_invalid_response", INVALID_RESPONSE)
 
 
 class GeminiClient:
@@ -46,6 +55,19 @@ class GeminiClient:
     def close(self) -> None:
         self.http.close()
 
+    def review_assistant(self, data: dict, *, deadline: float) -> AnswerReview:
+        content = self._request(
+            ASSISTANT_REVIEW_PROMPT,
+            [{"role": "user", "parts": [{"text": json.dumps(data, ensure_ascii=False)}]}],
+            schema=AnswerReview,
+            deadline=deadline,
+        )
+        try:
+            return AnswerReview.model_validate_json(self.text(content))
+        except ValueError:
+            logger.warning("gemini_failure reason=invalid_review")
+            raise invalid_response() from None
+
     def parse(self, text: str, today: date) -> ModelResult:
         return self.generate(parser_prompt(today), text, ModelResult)
 
@@ -57,7 +79,7 @@ class GeminiClient:
             return schema.model_validate_json(self.text(content))
         except ValueError:
             logger.warning("gemini_failure reason=invalid_output schema=%s", schema.__name__)
-            raise unavailable() from None
+            raise invalid_response() from None
 
     def turn(
         self,
@@ -122,6 +144,7 @@ class GeminiClient:
                     if (
                         candidate.get("finishReason") != "STOP"
                         or not isinstance(candidate.get("content", {}).get("parts"), list)
+                        or not candidate["content"]["parts"]
                         or not all(isinstance(part, dict) for part in candidate["content"]["parts"])
                     ):
                         raise ValueError("Incomplete response")
@@ -131,13 +154,18 @@ class GeminiClient:
             except httpx.TransportError as error:
                 delay = 2**attempt + uniform(0, 0.25)
                 reason = type(error).__name__
-            except (httpx.HTTPStatusError, ValueError, KeyError, IndexError, TypeError) as error:
+            except httpx.HTTPStatusError as error:
                 logger.warning(
                     "gemini_failure reason=%s http_status=%s",
                     type(error).__name__,
                     response.status_code if response is not None else None,
                 )
                 raise unavailable() from None
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
+                logger.warning(
+                    "gemini_failure reason=invalid_response error_type=%s", type(error).__name__
+                )
+                raise invalid_response() from None
             if attempt == 2 or not isfinite(delay) or delay < 0 or delay >= limit - monotonic():
                 logger.warning(
                     "gemini_failure reason=%s http_status=%s provider_status=%s error_type=%s model=%s",

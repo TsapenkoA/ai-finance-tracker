@@ -8,7 +8,7 @@ from app.drafts.schemas import ParseRequest
 from app.drafts.service import parse_transaction
 from app.errors import AppError
 from app.infrastructure.config import Settings
-from app.infrastructure.gemini import UNAVAILABLE, GeminiClient
+from app.infrastructure.gemini import INVALID_RESPONSE, UNAVAILABLE, GeminiClient
 
 TODAY = date(2026, 12, 2)
 RESULT = {
@@ -116,8 +116,9 @@ def test_unsupported_input_is_rejected(change, message):
     ],
 )
 def test_model_output_is_validated_without_rounding(change):
-    with pytest.raises(AppError, match=UNAVAILABLE):
+    with pytest.raises(AppError, match=INVALID_RESPONSE) as error:
         parse_transaction("text", TODAY, gemini(RESULT | change))
+    assert error.value.code == "ai_invalid_response"
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 429, 500, 503])
@@ -129,20 +130,31 @@ def test_provider_errors_are_private(status):
     assert "private-test-key" not in repr(error.value)
 
 
-def test_timeout_and_malformed_response_are_unavailable():
+def test_timeout_and_malformed_response_have_distinct_codes():
     settings = Settings(_env_file=None, gemini_api_key="secret", gemini_model="test")
 
     def timeout(request):
         raise httpx.ReadTimeout("sensitive upstream message", request=request)
 
-    for handler in [
-        timeout,
-        lambda request: httpx.Response(200, json={"candidates": []}),
-        lambda request: httpx.Response(200, text="not json"),
+    for handler, code in [
+        (timeout, "ai_unavailable"),
+        (lambda request: httpx.Response(200, json={"candidates": []}), "ai_invalid_response"),
+        (lambda request: httpx.Response(200, text="not json"), "ai_invalid_response"),
+        (
+            lambda request: httpx.Response(
+                200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": []}}]}
+            ),
+            "ai_invalid_response",
+        ),
     ]:
-        with pytest.raises(AppError, match=UNAVAILABLE):
-            GeminiClient(settings, httpx.MockTransport(handler)).parse("text", TODAY)
-    with pytest.raises(AppError, match=UNAVAILABLE):
+        client = GeminiClient(settings, httpx.MockTransport(handler))
+        try:
+            with pytest.raises(AppError) as error:
+                client.parse("text", TODAY)
+        finally:
+            client.close()
+        assert error.value.code == code
+    with pytest.raises(AppError, match=INVALID_RESPONSE):
         gemini(finish="MAX_TOKENS").parse("text", TODAY)
 
 

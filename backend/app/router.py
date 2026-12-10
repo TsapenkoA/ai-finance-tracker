@@ -10,7 +10,7 @@ from app.transactions.routes import router as transactions_router
 router = APIRouter(
     prefix="/api/v1",
     responses={
-        code: {"model": ProblemResponse} for code in (400, 404, 409, 410, 422, 429, 500, 503)
+        code: {"model": ProblemResponse} for code in (400, 404, 409, 410, 422, 429, 500, 502, 503)
     },
 )
 router.include_router(health_router)
