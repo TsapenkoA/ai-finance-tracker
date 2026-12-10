@@ -99,6 +99,7 @@ test("version conflicts retain draft and require explicit overwrite", async ({ p
 test("dirty form, Escape, focus trap and search shortcut", async ({ page }) => {
   await mockApi(page);
   await page.goto("/transactions");
+  await expect(page.locator(".transaction-row")).toHaveCount(1);
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("textbox", { name: "Search transactions" })).toBeFocused();
   await page.getByRole("button", { name: "Add transaction", exact: true }).click();
@@ -146,6 +147,23 @@ test("Assistant request survives navigation, retry does not duplicate question",
   await page.reload();
   await expect(page.locator(".answer-text")).toHaveText(answer.answer);
 });
+test("invalid AI response is retryable without duplicating the question", async ({ page }) => {
+  const api = await mockApi(page);
+  api.aiInvalid = true;
+  await page.goto("/assistant");
+  await page.getByRole("textbox", { name: "Ask a question" }).fill("What was my October balance?");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(
+    page.getByText("AI returned an invalid response. Please try again.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".user-message")).toHaveCount(1);
+  api.aiInvalid = false;
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.locator(".answer-text")).toHaveText(answer.answer);
+  await expect(page.locator(".user-message")).toHaveCount(1);
+  expect(api.asks).toBe(2);
+});
+
 test("All time removes comparison completely, category links filter transactions", async ({
   page,
 }) => {

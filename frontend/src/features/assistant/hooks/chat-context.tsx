@@ -43,7 +43,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             ? {
                 ...item,
                 response,
-                error: response.status === "ai_unavailable" ? response.answer : undefined,
+                error: ["ai_unavailable", "ai_invalid_response"].includes(response.status)
+                  ? response.answer
+                  : undefined,
                 pending: false,
               }
             : item,

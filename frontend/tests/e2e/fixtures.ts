@@ -98,6 +98,7 @@ export async function mockApi(page: Page, initial = [row()]) {
     lostCreate: false,
     conflict: false,
     aiFails: false,
+    aiInvalid: false,
     delay: 0,
     posts: [] as TransactionInput[],
     asks: 0,
@@ -120,6 +121,12 @@ export async function mockApi(page: Page, initial = [row()]) {
     if (path === "/assistant") {
       state.asks++;
       if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay));
+      if (state.aiInvalid)
+        return json({
+          ...answer,
+          status: "ai_invalid_response",
+          answer: "AI returned an invalid response. Please try again.",
+        });
       return json(
         state.aiFails
           ? {

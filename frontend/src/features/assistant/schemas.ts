@@ -30,7 +30,7 @@ export const toolResultSchema = z.object({
 export const answerSchema = z.object({
   answer: z.string().max(8000),
   period: periodValue,
-  status: z.enum(["answered", "no_data", "unsupported", "ai_unavailable"]),
+  status: z.enum(["answered", "no_data", "unsupported", "ai_unavailable", "ai_invalid_response"]),
   answer_source: z.enum(["gemini", "template"]),
   data_used: z.object({
     captured_at: z.iso.datetime({ offset: true }),
